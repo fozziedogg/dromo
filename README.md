@@ -25,7 +25,8 @@ for Ableton Move. This page runs the same engine, compiled to WebAssembly.
 can do this; Safari can't receive MIDI.
 
 1. Give your computer a MIDI port of its own. On a Mac: Audio MIDI Setup > Window > Show MIDI Studio > IAC
-   Driver > Device is online. On Windows, a virtual port such as loopMIDI.
+   Driver > Device is online. On Windows: install
+   [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html), press + to add a port, and leave it running.
 2. Have the DAW send clock to that port. In Ableton Live: Settings > Link, Tempo & MIDI, and turn on Sync for
    the port under Output Ports.
 3. Press **Sync to DAW**, allow MIDI, and press play in the DAW.

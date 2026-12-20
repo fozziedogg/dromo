@@ -47,8 +47,12 @@
     <h2>Sync to Ableton Live or another DAW</h2>
     <p>Dromo can start, stop and keep time with your DAW. Set this up once, in Chrome, Edge or Firefox (Safari can't receive MIDI):</p>
     <ol>
-      <li><b>Turn on a virtual MIDI cable.</b> On a Mac, open Audio MIDI Setup, choose Window &gt; Show MIDI Studio, double-click IAC Driver and tick "Device is online". On Windows, install a virtual port such as loopMIDI and add one.</li>
-      <li><b>Have your DAW send its clock there.</b> In Live, open Settings &gt; Link, Tempo &amp; MIDI and turn on Sync for that port under Output Ports. If the port isn't listed, restart Live. In other DAWs, look for "send MIDI clock".</li>
+      <li><b>Turn on a virtual MIDI cable.</b>
+        <ul>
+          <li><b>Mac:</b> open Audio MIDI Setup and choose Window &gt; Show MIDI Studio. Double-click IAC Driver and tick "Device is online".</li>
+          <li><b>Windows:</b> install <a href="https://www.tobias-erichsen.de/software/loopmidi.html">loopMIDI</a>, open it and press + to add a port. Leave it running while you play.</li>
+        </ul></li>
+      <li><b>Have your DAW send its clock there.</b> In Live, open Settings (Cmd + , on a Mac, Ctrl + , on Windows) and go to Link, Tempo &amp; MIDI. Under Output Ports, turn on Sync for the IAC Driver or loopMIDI port. If the port isn't listed, restart Live. In other DAWs, look for "send MIDI clock".</li>
       <li><b>Press Sync to DAW</b> at the top of this page, allow MIDI if the browser asks, then press play in your DAW.</li>
     </ol>
     <p>If Dromo plays slightly early or late, adjust the MIDI Clock Sync Delay for that port in Live's settings. Dromo's sound comes from the browser, not through a track in your DAW.</p>

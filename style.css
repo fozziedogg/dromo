@@ -82,6 +82,7 @@ footer { padding: 34px 0 16px; color: var(--soft); max-width: 1240px; }
 footer p { margin: 0 0 8px; max-width: 80ch; }
 footer h2 { margin: 22px 0 6px; color: var(--ink); }
 footer ol { margin: 0 0 8px; padding-left: 22px; max-width: 80ch; }
+footer ul { margin: 4px 0 0; padding-left: 18px; }
 footer li { margin-bottom: 6px; }
 footer b { color: var(--ink); }
 footer a { color: inherit; }
