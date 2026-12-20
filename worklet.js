@@ -1,0 +1,51 @@
+/* The audio thread: dromo.wasm, a block at a time. In: { wasm } once, { set: [[key, value]] }, { play, bpm }.
+ * Out: { ready }, { error }, and { step } when the playing step changes. */
+class Dromo extends AudioWorkletProcessor {
+    constructor() {
+        super();
+        this.queue = []; this.playing = 0; this.bpm = 120; this.step = -1; this.blocks = 0;
+        this.port.onmessage = (e) => this.message(e.data);
+    }
+    put(ptr, s) {
+        const m = new Uint8Array(this.x.memory.buffer);
+        for (let i = 0; i < s.length; i++) m[ptr + i] = s.charCodeAt(i) & 127;
+        m[ptr + s.length] = 0;
+    }
+    set(k, v) { this.put(this.x.web_key(), k); this.put(this.x.web_val(), v); this.x.web_set(); }
+    get(k) {
+        this.put(this.x.web_key(), k);
+        const n = this.x.web_get(), m = new Uint8Array(this.x.memory.buffer, this.x.web_got(), n);
+        return String.fromCharCode(...m);
+    }
+    async load(wasm) {
+        const clock_time_get = (_id, _precision, ptr) => {
+            new DataView(this.x.memory.buffer).setBigUint64(ptr, BigInt(Math.round(currentTime * 1e9)), true); return 0;
+        };
+        const { instance } = await WebAssembly.instantiate(wasm, { wasi_snapshot_preview1: { clock_time_get } });
+        this.x = instance.exports;
+        this.x._initialize?.();
+        if (!this.x.web_init()) throw new Error("the synth didn't start");
+        for (const d of this.queue.splice(0)) this.message(d);
+        this.ready = true;
+        this.port.postMessage({ ready: 1 });
+    }
+    message(d) {
+        if (d.wasm) { this.load(d.wasm).catch((e) => this.port.postMessage({ error: String(e.message || e) })); return; }
+        if (!this.x) { this.queue.push(d); return; }
+        for (const [k, v] of d.set || []) this.set(k, v);
+        if (d.bpm) { this.playing = d.play ? 1 : 0; this.bpm = d.bpm; }
+    }
+    process(_in, [out]) {
+        if (!this.ready) return true;
+        const n = out[0].length;
+        this.x.web_render(n, this.bpm, this.playing);
+        const b = new Float32Array(this.x.memory.buffer, this.x.web_out(), 2 * n);
+        for (let i = 0; i < n; i++) { out[0][i] = b[2 * i]; if (out[1]) out[1][i] = b[2 * i + 1]; }
+        if (++this.blocks % 6 === 0) {
+            const step = +this.get("df_pos");
+            if (step !== this.step) { this.step = step; this.port.postMessage({ step }); }
+        }
+        return true;
+    }
+}
+registerProcessor("dromo", Dromo);

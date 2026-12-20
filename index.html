@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dromo: a drum synth in your browser</title>
+<meta name="description" content="Dromo is a semi-modular percussion synth with eight steps and a patch bay, from the seque sequencer for Ableton Move. Play it here.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231a1c1d'/><circle cx='16' cy='16' r='8' fill='%23ff8a2b'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Dromo</h1>
+  <button id="play" class="play" aria-pressed="false">Play</button>
+  <label class="field">Tempo <input id="bpm" type="number" min="40" max="300" value="120" inputmode="numeric"></label>
+  <label class="field">Sound <select id="preset"></select></label>
+  <button id="share">Copy link to this sound</button>
+  <p id="status" role="status"></p>
+</header>
+<main class="slab">
+  <section class="steps" aria-label="Steps">
+    <div id="steps"></div>
+    <canvas id="scope" width="480" height="240" aria-hidden="true"></canvas>
+  </section>
+  <div id="panel"></div>
+  <section id="bay" aria-label="Patch bay">
+    <h2>Patch bay</h2>
+    <p class="hint" id="bayhint">Drag from a source to a destination, or click one and then the other. Click a plugged destination to pull its cable.</p>
+    <div id="sources" class="jacks"></div>
+    <div id="dests" class="jacks"></div>
+    <svg id="cables" aria-hidden="true"></svg>
+  </section>
+</main>
+<footer>
+  <p>In the steps, yellow bars tune and white bars set how hard each one hits; at the bottom, it rests. Drag a knob up or down, with Shift for fine moves. Double-click puts it back. Space plays and stops; keys 1 to 8 strike the steps.</p>
+  <p>Dromo is one of two synths inside <a href="https://github.com/fozziedogg/schwung-seque">seque</a>, a sequencer for Ableton Move. This page runs the same synth engine. It is inspired by analog percussion synths such as Moog's DFAM, and isn't affiliated with or endorsed by Moog Music or Ableton.</p>
+</footer>
+<script type="module" src="app.mjs"></script>
+</body>
+</html>

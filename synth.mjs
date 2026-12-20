@@ -1,0 +1,190 @@
+/* Dromo's controls, values, presets and share links: no page and no audio in here, so it can be tested.
+ * A sound is { p: { key: value }, pitch[8], vel[8], mute[8], cables[10] }. Knobs are 0..1 (two-way ones 0.5 in
+ * the middle), switches an index. cables[source] = destination, or -1. */
+
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const fix = (v, d) => (Math.round(v * 10 ** d) / 10 ** d).toFixed(d);
+const pick = (list, x) => list[clamp(Math.floor(x * list.length), 0, list.length - 1)];
+const NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+
+const hz = (h) => (h >= 1000 ? fix(h / 1000, 1) + " kHz" : h < 10 ? fix(h, 1) + " Hz" : Math.round(h) + " Hz");
+const secs = (s) => (s < 1 ? Math.round(s * 1000) + " ms" : fix(s, 1) + " s");
+const amount = (v) => fix(v * 10, 1);
+const twoWay = (v) => { const x = (v - 0.5) * 10; return Math.abs(x) < 0.05 ? "0" : (x > 0 ? "+" : "") + fix(x, 1); };
+/* a frequency's note, when it is on one (within 5 cents) */
+export function noteOf(h) {
+    const m = 69 + 12 * Math.log2(h / 440), n = Math.round(m);
+    return Math.abs(m - n) <= 0.05 ? NOTES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1) : null;
+}
+const VCO_LOW = 2.133, VCO_OCTAVES = 10;            /* log2 Hz at the bottom, and the knob's reach */
+export const vcoHz = (v) => 2 ** (VCO_LOW + VCO_OCTAVES * v);
+const decay = (v) => 0.0243 * 2 ** (9.9658 * v);    /* seconds to silence */
+const rangeOctaves = (v) => 1 + 9 * v;
+const freeBpm = (v) => 0.7 * 2 ** (9.9658 * v) * 15; /* the free clock, a step being a 16th */
+const lfoHz = (v) => 0.05 * 2 ** (9.3014 * v + (v > 0.72 ? 63.6 * (v - 0.72) ** 2 : 0));
+const LFO_DIVS = ["4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32"];
+const DLY_DIVS = ["1/32", "1/16T", "1/16", "1/8T", "1/16D", "1/8", "1/4T", "1/8D", "1/4", "1/2T", "1/4D", "1/2", "1/1T", "1/2D", "1 bar"];
+const DLY_RATIOS = ["1/2", "2/3", "3/4", "Even", "4/3", "3/2", "2x"];
+
+/* key: [name, kind, default, text or options, group colour]; a two-way knob's kind is "bip", a switch's "enum" */
+export const PARAMS = {
+    vco1_freq: ["Pitch", "dial", 0.5487, (v) => noteOf(vcoHz(v)) || hz(vcoHz(v))],
+    vco1_eg: ["Env", "bip", 0.68, twoWay],
+    vco1_wave: ["Wave", "enum", 0, ["Triangle", "Square"]],
+    vco1_lvl: ["Level", "dial", 0.8, amount],
+    vco2_freq: ["Pitch", "dial", 0.6367, (v) => noteOf(vcoHz(v)) || hz(vcoHz(v))],
+    vco2_eg: ["Env", "bip", 0.5, twoWay],
+    vco2_wave: ["Wave", "enum", 1, ["Triangle", "Square"]],
+    vco2_lvl: ["Level", "dial", 0, amount],
+    vco_decay: ["Pitch decay", "dial", 0.35, (v) => secs(Math.hypot(decay(v), 0.045))],
+    fm: ["FM 1 to 2", "dial", 0, amount],
+    sync: ["Hard sync", "enum", 0, ["Off", "On"]],
+    noise: ["Noise", "dial", 0, amount],
+    seq_pmod: ["Steps tune", "enum", 1, ["Neither", "Both", "VCO 2"]],
+    range: ["Step range", "dial", 5 / 9, (v) => fix(rangeOctaves(v), 1) + " oct"],
+    cutoff: ["Cutoff", "dial", 0.575, (v) => hz(23.78 * 2 ** (10 * v))],
+    res: ["Resonance", "dial", 0, amount],
+    vcf_eg: ["Env", "bip", 0.7, twoWay],
+    vcf_decay: ["Decay", "dial", 0.35, (v) => secs(decay(v))],
+    vcf_mod: ["Noise mod", "dial", 0, amount],
+    vcf_mode: ["Type", "enum", 0, ["Low-pass", "High-pass"]],
+    vca_decay: ["Decay", "dial", 0.4, (v) => secs(decay(v))],
+    vca_attack: ["Attack", "enum", 0, ["Fast", "Slow"]],
+    drive: ["Drive", "dial", 0, (v) => Math.round(v * 100) + "%"],
+    volume: ["Volume", "dial", 0.95, amount],
+    clock: ["Clock", "enum", 0, ["Sync", "Free", "Locked"]],
+    div: ["Step length", "enum", 2, ["1/4", "1/8", "1/16", "1/32", "1/8T", "1/16T", "1/32T"]],
+    tempo: ["Free tempo", "dial", 0.5, (v) => fix(freeBpm(v), freeBpm(v) < 100 ? 1 : 0)],
+    swing: ["Free swing", "dial", 0, (v) => (v <= 0.001 ? "Off" : Math.round(50 + 25 * v) + "%")],
+    loop: ["Loop length", "enum", 1, ["1 beat", "2 beats", "1 bar", "2 bars"]],
+    lfo_wave: ["Wave", "enum", 0, ["Triangle", "Saw", "Square", "Random"]],
+    lfo_rate: ["Rate", "dial", 0.5, (v, p) => (p.lfo_sync ? pick(LFO_DIVS, v) : lfoHz(v) < 10 ? fix(lfoHz(v), 2) + " Hz" : hz(lfoHz(v)))],
+    lfo_sync: ["Follows", "enum", 0, ["Time", "Tempo"]],
+    lfo_amt: ["Amount", "dial", 0.5, amount],
+    dly_time: ["Time", "dial", 0.5, (v, p) => (p.dly_sync ? pick(DLY_DIVS, v) : Math.round(35 * (2000 / 35) ** v) + " ms")],
+    dly_fdbk: ["Feedback", "dial", 0.35, amount],
+    dly_tone: ["Tone", "bip", 0.5, twoWay],
+    dly_space: ["Left : right", "bip", 0.5, (v, p) => (p.dly_sync ? DLY_RATIOS[Math.round(v * 6)] : Math.abs(v - 0.5) <= 0.005 ? "Even" : (2 ** ((v - 0.5) * 2)).toFixed(2) + "x")],
+    dly_mix: ["Mix", "dial", 0, amount],
+    dly_sync: ["Follows", "enum", 1, ["Time", "Tempo"]],
+    dly_ping: ["Ping-pong", "enum", 0, ["Off", "On"]],
+    dly_mode: ["Mix is", "enum", 1, ["Blend", "Send"]],
+    dly_type: ["Type", "enum", 0, ["Clean", "Dub"]],
+    spr_mix: ["Spring", "dial", 0, amount],
+    spr_type: ["Size", "enum", 0, ["Big", "Small"]],
+};
+export const KEYS = Object.keys(PARAMS);
+export const isSwitch = (key) => PARAMS[key][1] === "enum";
+const isFx = (key) => /^(dly|spr)_/.test(key);
+export function valueText(key, v, p) {
+    const t = PARAMS[key][3];
+    return Array.isArray(t) ? t[clamp(Math.round(v), 0, t.length - 1)] : t(v, p);
+}
+/* nothing comes through: a level at 0, an envelope amount in the middle */
+export function isOff(key, v) {
+    if (["fm", "noise", "vco1_lvl", "vco2_lvl", "vcf_mod", "res", "volume", "lfo_amt", "drive", "dly_mix", "dly_fdbk", "spr_mix", "swing"].includes(key)) return v <= 0.001;
+    return /_eg$/.test(key) && Math.abs(v - 0.5) < 0.005;
+}
+/* controls the chosen clock doesn't use */
+export function isIdle(key, p) { return (key === "div" && p.clock !== 0) || ((key === "tempo" || key === "swing") && p.clock !== 1) || (key === "loop" && p.clock !== 2); }
+/* a step's pitch: the frequency it gives, or semitones when the steps tune neither VCO */
+export function stepText(x, p) {
+    const oct = (x - 0.5) * rangeOctaves(p.range);
+    if (p.seq_pmod === 0) return (oct >= 0 ? "+" : "") + fix(oct * 12, 0);
+    const h = vcoHz(p.seq_pmod === 2 ? p.vco2_freq : p.vco1_freq) * 2 ** oct;
+    return noteOf(h) || (h >= 1000 ? fix(h / 1000, 1) + "k" : String(Math.round(h)));
+}
+
+/* ---- the patch bay: in the engine's order ---- */
+export const SOURCES = ["Amp out", "Amp env", "Filter env", "Pitch env", "VCO 1", "VCO 2", "Trigger", "Velocity", "Step pitch", "LFO"];
+export const DESTS = ["Trigger", "Amp level", "Velocity", "Amp decay", "Audio in", "Filter decay", "Noise level", "Pitch decay",
+    "Filter mod", "VCO 1 pitch", "FM amount", "VCO 2 pitch", "Tempo", "Run / stop", "Next step", "Drive", "Delay send"];
+export const canPatch = (s, d) => !((s === 6 && d === 0) || (s === 7 && d === 2));   /* (already wired that way inside) */
+/* one cable a source, one a destination */
+export function patch(cables, s, d) {
+    if (d >= 0 && !canPatch(s, d)) return cables.slice();
+    const c = cables.map((x) => (d >= 0 && x === d ? -1 : x)); c[s] = d; return c;
+}
+
+/* ---- presets: pitch in octaves from the VCO's own ---- */
+const PRESET_LIST = [
+    { name: "Kick", p: { volume: 0.89, drive: 0.25, vco1_freq: 0.355, vco1_eg: 0.75, vco_decay: 0.2, cutoff: 0.5, vcf_eg: 0.7, vcf_decay: 0.2, vca_decay: 0.38 },
+      vel: [1, 0, 0, 0, 1, 0, 0, 0.5] },
+    { name: "Deep Kick", p: { volume: 1, vco1_freq: 0.335, vco1_eg: 0.68, vco_decay: 0.22, cutoff: 0.4, vcf_eg: 0.65, vcf_decay: 0.25, vca_decay: 0.6 },
+      vel: [1, 0, 0, 0, 0, 0, 0.8, 0] },
+    { name: "Rumble", p: { volume: 0.94, drive: 0.1, vco1_freq: 0.345, vco1_eg: 0.72, vco_decay: 0.22, noise: 0.1, cutoff: 0.4, res: 0.1, vcf_eg: 0.65, vcf_decay: 0.25,
+        vcf_mod: 0.25, vca_decay: 0.42, dly_sync: 1, dly_time: 0.17, dly_fdbk: 0.45, dly_tone: 0.2, dly_mix: 0.4 }, vel: [1, 0, 0.3, 0.35, 1, 0, 0.3, 0.4] },
+    { name: "Snare Throw", p: { volume: 0.82, vco1_freq: 0.535, vco2_freq: 0.622, vco1_lvl: 0.6, vco2_lvl: 0.45, vco2_wave: 0, vco1_eg: 0.6, vco2_eg: 0.6, vco_decay: 0.1,
+        noise: 0.85, cutoff: 0.72, vcf_eg: 0.62, vcf_decay: 0.25, vca_decay: 0.32, dly_sync: 1, dly_time: 0.5, dly_fdbk: 0.5, dly_tone: 0.4, dly_mix: 0.5, dly_ping: 1 },
+      vel: [0, 0, 0.12, 0, 1, 0, 0, 0.2], cables: [[7, 16]] },
+    { name: "Metal Hats", p: { volume: 0.96, drive: 0.13, vco1_wave: 1, vco1_freq: 0.69, vco2_freq: 0.835, vco1_lvl: 0.15, vco2_lvl: 0.8, fm: 0.8, noise: 0.45, vco1_eg: 0.5,
+        seq_pmod: 0, vcf_mode: 1, cutoff: 0.8, vcf_eg: 0.5, vca_decay: 0.16 }, vel: [0.8, 0.3, 0.6, 0.3, 0.8, 0.3, 1, 0.5] },
+    { name: "Cowbell", p: { volume: 0.76, vco1_wave: 1, vco2_wave: 1, vco1_freq: 0.6945, vco2_freq: 0.7511, vco1_lvl: 0.7, vco2_lvl: 0.7, vco1_eg: 0.5,
+        seq_pmod: 0, cutoff: 0.6, vcf_eg: 0.6, vcf_decay: 0.15, vca_decay: 0.3 }, vel: [1, 0, 0.6, 0, 0, 1, 0, 0.6] },
+    { name: "Zap", p: { volume: 0.94, vco1_eg: 0.9, vco_decay: 0.22, res: 0.41, vcf_eg: 0.9, vcf_decay: 0.2, cutoff: 0.4 }, pitch: [0, 0, 0.5, 0, 0, 1, 0, 0.25],
+      vel: [1, 0, 0.7, 0, 1, 0.5, 0, 0.8] },
+    { name: "FM Clang", p: { volume: 0.66, vco1_wave: 1, vco1_freq: 0.6147, vco2_freq: 0.7797, vco1_lvl: 0.25, vco2_lvl: 0.85, fm: 0.6, vca_decay: 0.36, cutoff: 0.695,
+        vco1_eg: 0.6, vco2_eg: 0.6 }, pitch: [0, 0.6, 0, 1.2, 0, 0.3, 0.9, 0], vel: [1, 0, 0.9, 0.5, 0, 0.7, 0.6, 0.8] },
+    { name: "Acid Bass", p: { volume: 0.63, drive: 0.4, vco1_wave: 1, vco1_freq: 0.365, vco1_eg: 0.5, cutoff: 0.28, res: 0.65, vcf_eg: 0.78, vcf_decay: 0.27,
+        vca_decay: 0.32 }, pitch: [0, 0, 1, 0, 0.25, 0, 0.5833, 0.8333], vel: [0.8, 0.4, 1, 0.4, 0.6, 0, 1, 0.5] },
+    { name: "Wobble", p: { volume: 0.76, vco1_wave: 1, vco1_freq: 0.365, vco2_freq: 0.366, vco2_lvl: 0.6, vco1_eg: 0.5, cutoff: 0.38, res: 0.35, vcf_eg: 0.55, vcf_mod: 0.6,
+        vca_attack: 1, vca_decay: 0.7, div: 1, lfo_sync: 1, lfo_rate: 0.68, lfo_amt: 0.85 }, pitch: [0, 0, 0, 0.25, 0, 0, 0.4167, 0.25],
+      vel: [1, 0, 0.7, 0.8, 1, 0, 0.8, 0.7], cables: [[9, 8]] },
+    { name: "Sync Sweep", p: { volume: 0.78, vco1_freq: 0.4167, vco2_freq: 0.62, vco1_lvl: 0.2, vco2_lvl: 0.8, sync: 1, vco1_eg: 0.5, vco2_eg: 0.6, cutoff: 0.6, vcf_decay: 0.2,
+        vca_decay: 0.3, vco_decay: 0.15, lfo_sync: 1, lfo_rate: 0.14 }, pitch: [0, 0, 1, 0.25, 0, 0.5833, 1.25, 0.8333],
+      vel: [1, 0.4, 0.8, 0.5, 1, 0.5, 0.7, 0.8], cables: [[9, 11]] },
+    { name: "Random", p: { volume: 1, drive: 0.1, vco1_freq: 0.5, vco1_eg: 0.5, seq_pmod: 2, fm: 0.35, vco2_freq: 0.62, vco2_lvl: 0.4, vco1_lvl: 0.6, cutoff: 0.5, res: 0.45,
+        vcf_decay: 0.15, vca_decay: 0.3, lfo_wave: 3, lfo_sync: 1, lfo_rate: 0.77, lfo_amt: 0.6, dly_sync: 1, dly_time: 0.5, dly_fdbk: 0.35, dly_mix: 0.25, dly_ping: 1 },
+      vel: [1, 0.4, 0.7, 0.5, 0.9, 0.4, 0.8, 0.6], cables: [[9, 9]] },
+    { name: "Plain" },
+];
+export const PRESETS = PRESET_LIST.map((x) => x.name);
+export function preset(i) {
+    const x = PRESET_LIST[i], p = {};
+    for (const k of KEYS) p[k] = x.p?.[k] ?? PARAMS[k][2];
+    const cables = Array(SOURCES.length).fill(-1);
+    for (const [s, d] of x.cables || []) cables[s] = d;
+    return { p, pitch: Array.from({ length: 8 }, (_, s) => clamp(0.5 + (x.pitch?.[s] || 0) / rangeOctaves(p.range))),
+             vel: x.vel ? x.vel.slice() : Array(8).fill(0.8), mute: Array(8).fill(0), cables };
+}
+
+/* ---- the engine's words ---- */
+const round = (v) => Math.round(v * 10000) / 10000;
+/* one control as the engine takes it while playing (its effects count 0..10, or -5..5) */
+export function wire(key, v) {
+    if (!isFx(key)) return ["df_" + key, String(round(v))];
+    const kind = PARAMS[key][1];
+    return [key, String(round(kind === "enum" ? v : kind === "bip" ? (v - 0.5) * 10 : v * 10))];
+}
+/* a whole sound */
+export function stateText(snd) {
+    const parts = ["moono=9", "engine=dfam"];
+    for (const k of KEYS) parts.push((isFx(k) ? "" : "df_") + k + "=" + round(snd.p[k]));
+    for (let s = 0; s < 8; s++) parts.push(`df_p${s + 1}=${round(snd.pitch[s])}`, `df_v${s + 1}=${round(snd.vel[s])}`, `df_m${s + 1}=${snd.mute[s]}`);
+    snd.cables.forEach((d, s) => { if (d >= 0) parts.push(`df_c${s}=${d}`); });
+    return parts.join(";");
+}
+
+/* ---- share links: every value in two bytes, then the tempo, as URL-safe base64. KEYS' order is part of the
+ * format: new controls need a new version ---- */
+const VERSION = 1, COUNT = 2 + KEYS.length + 24 + SOURCES.length;
+export function encode(snd, bpm) {
+    const n = [VERSION, Math.round(bpm * 10), ...KEYS.map((k) => Math.round(isSwitch(k) ? snd.p[k] : snd.p[k] * 10000)),
+        ...snd.pitch.map((v) => Math.round(v * 10000)), ...snd.vel.map((v) => Math.round(v * 10000)), ...snd.mute, ...snd.cables.map((d) => d + 1)];
+    let s = ""; for (const x of n) s += String.fromCharCode(x >> 8, x & 255);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+/* { snd, bpm }, or null when it isn't one of ours; every value held to its range */
+export function decode(text) {
+    let s; try { s = atob(text.replace(/-/g, "+").replace(/_/g, "/")); } catch { return null; }
+    if (s.length !== 2 * COUNT) return null;
+    let at = 0; const next = () => { const x = s.charCodeAt(at) * 256 + s.charCodeAt(at + 1); at += 2; return x; };
+    const knob = () => clamp(next() / 10000), row = (f) => Array.from({ length: 8 }, f);
+    if (next() !== VERSION) return null;
+    const bpm = clamp(next() / 10, 40, 300), p = {};
+    for (const k of KEYS) p[k] = isSwitch(k) ? clamp(next(), 0, PARAMS[k][3].length - 1) : knob();
+    const pitch = row(knob), vel = row(knob), mute = row(() => (next() ? 1 : 0));
+    let cables = Array(SOURCES.length).fill(-1);
+    for (let i = 0; i < SOURCES.length; i++) { const d = next() - 1; if (d >= 0 && d < DESTS.length) cables = patch(cables, i, d); }
+    return { snd: { p, pitch, vel, mute, cables }, bpm };
+}
