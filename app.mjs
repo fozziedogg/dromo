@@ -88,7 +88,7 @@ function onMidi(e) {
     if (b === 0xf8) {
         daw.port = e.target;
         const was = clock.bpm, at = clock.tick(e.timeStamp);
-        if (clock.bpm && clock.bpm !== was) { bpm = clamp(clock.bpm, 20, 400); $("bpm").value = bpm; say("Following your DAW."); }
+        if (clock.bpm && clock.bpm !== was) { bpm = clamp(clock.bpm, 20, 400); showBpm(); say("Following your DAW."); }
         if (at) node.port.postMessage({ follow: { bpm: at.bpm, beat: at.beat, at: heardAt(at.time) } });
     }
     else if (b === 0xfa || b === 0xfb) {
@@ -112,7 +112,7 @@ async function setSync(on) {
         for (const i of daw.midi.inputs.values()) i.onmidimessage = null;
         daw.midi.onstatechange = null; daw = null; showPlaying(false); setBpm(bpm); say("");
     }
-    $("sync").setAttribute("aria-pressed", on); for (const id of ["play", "bpm", "slower", "faster"]) $(id).disabled = on;
+    $("sync").setAttribute("aria-pressed", on); for (const id of ["play", "bpm"]) $(id).disabled = on; dial.classList.toggle("idle", on);
 }
 
 /* ---- knobs, bars and switches ---- */
@@ -253,7 +253,7 @@ function scope(an) {
 
 /* ---- sounds and links ---- */
 function edited() { if (location.hash) history.replaceState(null, "", location.pathname + location.search); }
-function setBpm(v) { bpm = clamp(Math.round((+v || 120) * 10) / 10, 40, 300); $("bpm").value = bpm; sendTransport(); }
+function setBpm(v) { bpm = clamp(Math.round((+v || 120) * 10) / 10, 40, 300); showBpm(); sendTransport(); }
 function use(sound) { snd = sound; sendSound(); hold(-1); redraw(); }
 function fromLink() {
     const m = /^#s=([\w-]+)$/.exec(location.hash); if (!m) return false;
@@ -273,25 +273,27 @@ PRESETS.forEach((n, i) => { el("option", "", $("preset"), n).value = i; });
 { const o = el("option", "", $("preset"), "From a link"); o.value = "link"; o.hidden = true; }
 $("preset").onchange = (e) => { if (e.target.value !== "link") { edited(); use(preset(+e.target.value)); say(""); } };
 $("bpm").onchange = (e) => { setBpm(e.target.value); edited(); };
-/* the tempo a BPM at a time (Shift: ten), held: 8 a second, and never past letting go */
-const bpmBy = (by) => { if (!daw) { setBpm(Math.round(bpm) + by); edited(); } };
-let lastArrow = 0;
-$("bpm").addEventListener("keydown", (e) => {
-    const d = { ArrowUp: 1, ArrowDown: -1 }[e.key];
-    if (e.key === "Enter") e.target.blur();
-    if (!d) return;
-    e.preventDefault();
-    if (e.repeat && e.timeStamp - lastArrow < 125) return;
-    lastArrow = e.timeStamp; bpm = clamp(+e.target.value || bpm, 40, 300); bpmBy(d * (e.shiftKey ? 10 : 1));
-});
-for (const [id, d] of [["slower", -1], ["faster", 1]]) {
-    let timer = 0; const stop = () => { clearTimeout(timer); timer = 0; };
-    const go = (by, wait) => { bpmBy(by); timer = setTimeout(() => go(by, 125), wait); };
-    $(id).addEventListener("pointerdown", (e) => { if (e.button) return; stop(); $(id).setPointerCapture(e.pointerId); go(d * (e.shiftKey ? 10 : 1), 450); });
-    for (const t of ["pointerup", "pointercancel", "lostpointercapture", "contextmenu"]) $(id).addEventListener(t, stop);
-    addEventListener("blur", stop);
-    $(id).addEventListener("click", (e) => { if (e.detail === 0) bpmBy(d); });      /* (from the keyboard) */
+/* the tempo's knob: whole BPM, tenths with Shift; the number beside it, a click selects it to type over */
+const BPM_LOW = 40, BPM_SPAN = 260;
+let tenths = false;
+const dial = $("dial"), dialAria = dragged(dial, { name: "Tempo", text: () => bpm + " BPM", travel: 520, get: () => (bpm - BPM_LOW) / BPM_SPAN, reset: () => (120 - BPM_LOW) / BPM_SPAN,
+    snap: (v) => { tenths = true; return v; }, arrow: (v, by) => v + by / BPM_SPAN,
+    set: (v) => { const x = BPM_LOW + v * BPM_SPAN, fine = tenths; tenths = false; if (!daw) { setBpm(fine ? x : Math.round(x)); edited(); } } });
+dial.querySelector(".t").setAttribute("d", arc(0, 1));
+function showBpm() {
+    const f = clamp((bpm - BPM_LOW) / BPM_SPAN); $("bpm").value = bpm;
+    dial.querySelector(".v").setAttribute("d", f > 0.002 ? arc(0, f) : ""); dial.querySelector(".p").setAttribute("d", `M ${point(f, 7)} L ${point(f, 14)}`); dialAria();
 }
+$("bpm").addEventListener("pointerdown", (e) => { if (document.activeElement !== e.target) { e.preventDefault(); e.target.focus(); } });
+$("bpm").addEventListener("mousedown", (e) => { if (e.detail === 1 && !e.target.dataset.typing) e.preventDefault(); });
+$("bpm").addEventListener("focus", (e) => e.target.select());
+$("bpm").addEventListener("input", (e) => { e.target.dataset.typing = 1; });
+$("bpm").addEventListener("blur", (e) => { delete e.target.dataset.typing; showBpm(); });
+$("bpm").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") e.target.blur();
+    const d = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+    if (d) { e.preventDefault(); setBpm((+e.target.value || bpm) + d); edited(); e.target.select(); }
+});
 /* Shift held: the pitches that will move by notes show it */
 const shifted = (on) => document.body.classList.toggle("shift", on);
 addEventListener("keydown", (e) => { if (e.key === "Shift") shifted(true); });
@@ -314,4 +316,5 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("keyup", (e) => { if (e.code === "Space" && e.target.tagName === "BUTTON") e.preventDefault(); });
 addEventListener("hashchange", fromLink);
+showBpm();
 if (!fromLink()) redraw();

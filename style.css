@@ -8,10 +8,10 @@ h1 { margin: 0 12px 0 0; font-size: 40px; line-height: 1; font-weight: 800; lett
 h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--c, var(--ink)); }
 button, select, input { font: inherit; color: inherit; background: transparent; border: 1.5px solid currentColor; border-radius: 6px; padding: 7px 12px; }
 button { cursor: pointer; }
-.stepper { display: flex; }
-.stepper input { width: 64px; text-align: center; border-radius: 0; border-inline: 0; font-variant-numeric: tabular-nums; }
-.stepper button { width: 38px; padding-inline: 0; font-weight: 700; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
-.stepper button:first-child { border-radius: 6px 0 0 6px; } .stepper button:last-child { border-radius: 0 6px 6px 0; }
+#bpm { width: 64px; text-align: center; font-variant-numeric: tabular-nums; }
+#dial { width: 46px; cursor: ns-resize; touch-action: none; border-radius: 50%; }
+#dial svg { display: block; } #dial .t { stroke: #84928f; } #dial .v { stroke: var(--dark); } #dial circle { fill: var(--dark); }
+#dial.idle { cursor: default; }
 select option { color: #111; background: #fff; }
 :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 header :focus-visible, footer :focus-visible { outline-color: var(--dark); }
