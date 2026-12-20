@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { nudge } from "../clock.mjs";
-import { KEYS, PARAMS, PRESETS, SOURCES, DESTS, preset, valueText, stateText, wire, encode, decode, patch, tempoStep, snapVco, snapStep, stepText } from "../synth.mjs";
+import { KEYS, PARAMS, PRESETS, OPENING, SOURCES, DESTS, preset, valueText, stateText, wire, encode, decode, patch, tempoStep, snapVco, snapStep, stepText } from "../synth.mjs";
 
 async function engine() {
     const { instance } = await WebAssembly.instantiate(fs.readFileSync(new URL("../dromo.wasm", import.meta.url)), { wasi_snapshot_preview1: { clock_time_get: () => 0 } });
@@ -29,12 +29,12 @@ test("every preset loads as written, sounds, and stays under full", async () => 
     }
 });
 test("one control at a time reaches the engine as the whole sound does", async () => {
-    const e = await engine(); e.set("state", stateText(preset(0)));
-    const snd = preset(0); for (const k of KEYS) { const t = PARAMS[k][3]; snd.p[k] = Array.isArray(t) ? t.length - 1 : 0.73; e.set(...wire(k, snd.p[k])); }
+    const e = await engine(); e.set("state", stateText(preset(OPENING)));
+    const snd = preset(OPENING); for (const k of KEYS) { const t = PARAMS[k][3]; snd.p[k] = Array.isArray(t) ? t.length - 1 : 0.73; e.set(...wire(k, snd.p[k])); }
     snd.cables = patch(snd.cables, 9, 8); e.set("df_c9", "8"); holds(e, snd, "turned");
 });
 test("stopped, a strike is heard; left alone, silence", async () => {
-    const e = await engine(); e.set("state", stateText(preset(0))); e.peak(0.1, 0);
+    const e = await engine(); e.set("state", stateText(preset(OPENING))); e.peak(0.1, 0);
     assert.ok(e.peak(0.5, 0) < 0.001); e.set("df_strike", "0 1"); assert.ok(e.peak(0.5, 0) > 0.1);
 });
 test("a link brings the sound back, and a bad one is refused", () => {
@@ -43,7 +43,7 @@ test("a link brings the sound back, and a bad one is refused", () => {
         for (const k of KEYS) assert.ok(Math.abs(a.p[k] - b.p[k]) < 1e-4, k);
         assert.deepEqual(b.cables, a.cables); a.pitch.forEach((v, s) => assert.ok(Math.abs(v - b.pitch[s]) < 1e-4));
     });
-    for (const x of ["", "abc", "!!", encode(preset(0), 120).slice(4)]) assert.equal(decode(x), null);
+    for (const x of ["", "abc", "!!", encode(preset(OPENING), 120).slice(4)]) assert.equal(decode(x), null);
     const wild = decode(btoa("\0\x01" + "\xff".repeat(2 * (KEYS.length + 1 + 24 + SOURCES.length)))).snd;
     for (const k of KEYS) { assert.ok(wild.p[k] >= 0); assert.ok(valueText(k, wild.p[k], wild.p)); }
 });
@@ -53,14 +53,14 @@ test("the patch bay: one cable a destination, none where it's already wired", ()
 });
 test("the presets' text has no blanks", () => { PRESETS.forEach((_, i) => { const { p } = preset(i); for (const k of KEYS) assert.ok(!/undefined|NaN/.test(valueText(k, p[k], p)), k); }); });
 test("Shift lands pitches on notes, one at a time, and stays on one at the ends", () => {
-    const { p } = preset(0), note = (v) => valueText("vco1_freq", v, p), isNote = /^[A-G]#?-?\d+$/;
+    const { p } = preset(OPENING), note = (v) => valueText("vco1_freq", v, p), isNote = /^[A-G]#?-?\d+$/;
     let v = snapVco(p.vco1_freq); for (let i = 0; i < 12; i++) v = snapVco(v, 1);
     assert.equal(parseInt(note(v).match(/-?\d+$/)[0]), parseInt(note(snapVco(p.vco1_freq)).match(/-?\d+$/)[0]) + 1);
     for (const x of [0, 0.3, 1]) for (const d of [-1, 0, 1]) { const y = snapVco(x, d); assert.ok(y >= 0 && y <= 1 && isNote.test(note(y)), note(y)); const z = snapStep(x, p, d); assert.ok(z >= 0 && z <= 1 && isNote.test(stepText(z, p))); }
     const q = { ...p, seq_pmod: 0 }; assert.equal(stepText(snapStep(0.5, q, 1), q), "+1");
 });
 test("following a clock: the steps fall on the DAW's sixteenths, joined late and drifting", async () => {
-    const e = await engine(), block = 128 / 44100, beats = block * 120 / 60; e.set("state", stateText(preset(0)));
+    const e = await engine(), block = 128 / 44100, beats = block * 120 / 60; e.set("state", stateText(preset(OPENING)));
     let daw = 0.06, seen = [], last = -1; e.x.web_seek(daw);
     for (let i = 0; i < 4000; i++) {
         const have = e.x.web_beat(), move = have < 0 ? null : nudge(daw - have, beats);

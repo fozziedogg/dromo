@@ -1,6 +1,6 @@
 /* The page: the steps, the panel and the patch bay, over the engine in worklet.js. The sound lives here
  * (snd) and is sent on; the audio starts with the first Play or strike, as browsers ask. */
-import { PARAMS, PRESETS, SOURCES, DESTS, preset, valueText, resetValue, isOff, isIdle, isSwitch, stepText, snapVco, snapStep, tempoStep, canPatch, patch, wire, stateText, encode, decode } from "./synth.mjs";
+import { PARAMS, PRESETS, OPENING, SOURCES, DESTS, preset, valueText, resetValue, isOff, isIdle, isSwitch, stepText, snapVco, snapStep, tempoStep, canPatch, patch, wire, stateText, encode, decode } from "./synth.mjs";
 import { createClock } from "./clock.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -24,7 +24,7 @@ const GROUPS = [
 ];
 const SOURCE_COLOURS = ["#ff5447", "#ff9d94", "#b6e13a", "#2cc7bd", "#ff8a2b", "#35d07f", "#ff7ac8", "#eef1ee", "#ffd52e", "#a784ff"];
 
-let snd = preset(0), bpm = 120, playing = false;
+let snd = preset(OPENING), bpm = 120, playing = false;
 const draws = [], redraw = () => draws.forEach((d) => d());
 const say = (t) => { $("status").textContent = t; };
 
@@ -378,7 +378,7 @@ for (const [name, colour, keys] of GROUPS) {
 }
 buildSteps(); buildBay();
 new ResizeObserver(placeHead).observe($("steps"));
-PRESETS.forEach((n, i) => { el("option", "", $("preset"), n).value = i; });
+PRESETS.forEach((n, i) => { el("option", "", $("preset"), n).value = i; }); $("preset").value = OPENING;
 { const o = el("option", "", $("preset"), "From a link"); o.value = "link"; o.hidden = true; }
 $("preset").onchange = (e) => { if (e.target.value !== "link") { edited(); use(preset(+e.target.value)); say(""); } };
 $("bpm").onchange = (e) => { setBpm(e.target.value); edited(); };

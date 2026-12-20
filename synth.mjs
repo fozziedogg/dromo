@@ -128,6 +128,7 @@ export function patch(cables, s, d) {
 
 /* ---- presets: pitch in octaves from the VCO's own (knobs: the steps' bars as they are) ---- */
 const PRESET_LIST = [
+    { name: "INIT" },
     { name: "Kick", p: { volume: 0.89, drive: 0.25, vco1_freq: 0.355, vco1_eg: 0.75, vco_decay: 0.2, cutoff: 0.5, vcf_eg: 0.7, vcf_decay: 0.2, vca_decay: 0.38 },
       vel: [1, 0, 0, 0, 1, 0, 0, 0.5] },
     { name: "Deep Kick", p: { volume: 1, vco1_freq: 0.335, vco1_eg: 0.68, vco_decay: 0.22, cutoff: 0.4, vcf_eg: 0.65, vcf_decay: 0.25, vca_decay: 0.6 },
@@ -210,9 +211,9 @@ const PRESET_LIST = [
     { name: "Drone", p: { volume: 0.89, drive: 0.25, clock: 1, tempo: 1, vco1_freq: 0.3509, vco1_eg: 0.5832, vco2_freq: 0.6021, vco2_eg: 0.5031, vco2_wave: 0, vco2_lvl: 0.2952,
         vco_decay: 0, cutoff: 0.5, vcf_decay: 0.2, vca_decay: 0.38, dly_mix: 0.5455, spr_mix: 0.6089 },
       knobs: [0.5, 0.5, 0.5, 0.5455, 0.4784, 0.5, 0.5, 0.5], vel: [0.6755, 0.2161, 0.5762, 0.6232, 0.5484, 0.5921, 0.5917, 0.5] },
-    { name: "Plain" },
 ];
 export const PRESETS = PRESET_LIST.map((x) => x.name);
+export const OPENING = PRESETS.indexOf("Kick");      /* the sound the page opens with */
 export function preset(i) {
     const x = PRESET_LIST[i], p = {};
     for (const k of KEYS) p[k] = x.p?.[k] ?? PARAMS[k][2];
