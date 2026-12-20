@@ -188,8 +188,15 @@ function choice(parent, key, group) {
 
 /* ---- the steps: the pads, then a row for pitch and a row for velocity ---- */
 const pads = [];
+/* the playhead: one lit column over the pad, its pitch and its velocity */
+let stepAt = -1;
+function placeHead() {
+    const head = $("playhead"), at = pads[stepAt]; head.hidden = !playing || !at;
+    if (!head.hidden) { head.style.width = at.offsetWidth + 10 + "px"; head.style.transform = `translateX(${at.offsetLeft - 5}px)`; }
+}
 function showStep(s) {
     pads.forEach((x, i) => x.classList.toggle("now", playing && i === s));
+    stepAt = s; placeHead();
     if (playing && s >= 0) pads[s].style.setProperty("--hit", snd.mute[s] ? 0 : snd.vel[s]);       /* (as bright as it is loud) */
 }
 function row(which, title, colour, key, reset, text, snap) {
@@ -370,6 +377,7 @@ for (const [name, colour, keys] of GROUPS) {
     for (const key of keys) (isSwitch(key) ? choice : knob)(c, key, name);
 }
 buildSteps(); buildBay();
+new ResizeObserver(placeHead).observe($("steps"));
 PRESETS.forEach((n, i) => { el("option", "", $("preset"), n).value = i; });
 { const o = el("option", "", $("preset"), "From a link"); o.value = "link"; o.hidden = true; }
 $("preset").onchange = (e) => { if (e.target.value !== "link") { edited(); use(preset(+e.target.value)); say(""); } };
