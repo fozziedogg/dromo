@@ -145,13 +145,30 @@ async function setSync(on) {
 }
 
 /* ---- knobs, bars and switches ---- */
+/* A finger: a swipe scrolls the page, whatever it starts on. Sideways, or after a moment's hold, it has hold of the
+ * control instead. Says whether a drag is the control's (a mouse's always is) */
+const HOLD_MS = 180;
+function grip(x) {
+    let from = null, on = false, timer = 0;
+    const take = () => { on = true; x.classList.add("grabbed"); }, drop = () => { clearTimeout(timer); from = null; on = false; x.classList.remove("grabbed"); };
+    x.addEventListener("pointerdown", (e) => { drop(); if (e.pointerType !== "touch") return; from = [e.clientX, e.clientY]; timer = setTimeout(take, HOLD_MS); });
+    x.addEventListener("pointermove", (e) => {
+        if (!from || on) return;
+        const dx = Math.abs(e.clientX - from[0]), dy = Math.abs(e.clientY - from[1]);
+        if (dx > 6 && dx > dy) { clearTimeout(timer); take(); } else if (dy > 8) clearTimeout(timer);
+    });
+    x.addEventListener("touchmove", (e) => { if (on && e.cancelable) e.preventDefault(); }, { passive: false });
+    x.addEventListener("contextmenu", (e) => { if (from) { e.preventDefault(); e.stopImmediatePropagation(); } });   /* (a long press) */
+    for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) x.addEventListener(t, () => setTimeout(drop));
+    return (e) => e.pointerType !== "touch" || on;
+}
 /* snap: what Shift does to a pitch (note to note); without one, Shift is fine */
 function dragged(x, { get, set, reset, name, text, travel, snap, arrow }) {
     x.tabIndex = 0; x.setAttribute("role", "slider"); x.setAttribute("aria-label", name); x.setAttribute("aria-orientation", "vertical");
     x.setAttribute("aria-valuemin", 0); x.setAttribute("aria-valuemax", 100);
-    let y = 0, v = 0;
-    x.addEventListener("pointerdown", (e) => { x.setPointerCapture(e.pointerId); y = e.clientY; v = get(); });
-    x.addEventListener("pointermove", (e) => { if (!x.hasPointerCapture(e.pointerId)) return; const d = (y - e.clientY) / (travel * (!e.shiftKey ? 1 : snap ? 4 : 8)); y = e.clientY; if (!d) return; v = clamp(v + d); set(e.shiftKey && snap ? snap(v) : v); });
+    let y = 0, v = 0; const mine = grip(x), along = (e) => (e.pointerType === "touch" ? e.clientY - e.clientX : e.clientY);   /* (a finger: up or right) */
+    x.addEventListener("pointerdown", (e) => { x.setPointerCapture(e.pointerId); y = along(e); v = get(); });
+    x.addEventListener("pointermove", (e) => { if (!x.hasPointerCapture(e.pointerId)) return; if (!mine(e)) { y = along(e); return; } const d = (y - along(e)) / (travel * (!e.shiftKey ? 1 : snap ? 4 : 8)); y = along(e); if (!d) return; v = clamp(v + d); set(e.shiftKey && snap ? snap(v) : v); });
     x.addEventListener("dblclick", () => set(reset()));
     x.addEventListener("keydown", (e) => {
         const d = { ArrowUp: 0.01, ArrowRight: 0.01, ArrowDown: -0.01, ArrowLeft: -0.01, PageUp: 0.1, PageDown: -0.1 }[e.key];
@@ -268,7 +285,7 @@ function buildBay() {
     SOURCES.forEach((name, s) => {
         const x = el("button", "jack", $("sources")); el("b", "", x); el("span", "", x, name); x.style.setProperty("--c", SOURCE_COLOURS[s]); srcEls.push(x);
         /* a drag: the cable follows, and jumps to the nearest socket it can go in; let go anywhere else, it's gone */
-        let from = null, was = false, moved = false;
+        let from = null, was = false, moved = false; const mine = grip(x);
         const end = (plugIt) => {
             if (!from) return;
             const d = target; from = null;
@@ -278,6 +295,7 @@ function buildBay() {
         x.addEventListener("pointermove", (e) => {
             if (!from) return;
             if (!e.buttons) { end(false); return; }                  /* (let go where the page couldn't see it) */
+            if (!mine(e)) return;
             if (!moved && Math.hypot(e.clientX - from[0], e.clientY - from[1]) <= 8) return;
             moved = true; dragTo = [e.clientX, e.clientY]; aim(nearest(s, e.clientX, e.clientY)); drawCables();
         });
