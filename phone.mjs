@@ -10,7 +10,7 @@ const MOVES = [
         .map(([from, which], i) => [from, which, () => $("pages").children[i]]),
     ["#scope, #status", [0, 1], () => $("now")],
     ['#face .knob[aria-label="Amp Volume"]', [0], () => document.querySelector("header")],
-    ["h1, #sync, #outfield, #share, .code, footer", [0, 1, 2, 3, 4, 5], () => $("menubody")],
+    ["h1, #sync, #outfield, #share, footer", [0, 1, 2, 3, 4], () => $("menubody")],
 ];
 const places = [];                                  /* [node, the marker where it lives, its place on a small screen] */
 function arrange() {
