@@ -124,7 +124,7 @@ footer a { color: inherit; }
 .paged #dial { width: 42px; } .paged #bpm { width: 58px; padding: 4px; }
 .paged header button { height: 42px; padding: 4px 10px; } .paged .play { min-width: 62px; order: 1; } .paged #openmenu { display: block; order: 2; }
 .paged header .field:has(#preset) { order: -1; }
-.paged #now { order: 3; grid-column: 1 / -1; position: relative; display: block; height: 40px; border-radius: 6px; overflow: hidden; }
+.paged #now { order: 3; grid-column: 1 / -2; position: relative; display: block; height: 40px; border-radius: 6px; overflow: hidden; }
 .paged #scope { height: 100%; }
 .paged #nowname, .paged #nowval, .paged #status { position: absolute; top: 0; line-height: 40px; white-space: nowrap; pointer-events: none; }
 .paged #nowname { left: 12px; font-size: 15px; color: var(--soft); } .paged #nowval { right: 12px; font-size: 24px; font-variant-numeric: tabular-nums; }
@@ -132,8 +132,8 @@ footer a { color: inherit; }
 .paged #status { left: 12px; right: 12px; min-height: 0; font-size: 13px; line-height: 1.2; white-space: normal; height: 40px; display: flex; align-items: center; }
 .paged .stage { flex: 1; min-height: 0; width: 100%; margin: 0; } .paged #glow { display: none; }
 .paged .slab { display: block; height: 100%; border-radius: 0; box-shadow: none; } .paged .desk { display: none; }
-.paged #tabs { flex: none; display: flex; gap: 6px; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); background: #101314; border-top: 1px solid #3b4042; }
-.paged #tabs button { flex: 1; height: 44px; padding: 0; border-color: transparent; color: var(--soft); } .paged #tabs [aria-current] { color: var(--ink); background: #33393b; font-weight: 700; }
+.paged #tabs { flex: none; display: flex; gap: 6px; padding: 0 8px 6px; background: #101314; }
+.paged #tabs button { flex: 1; height: 40px; padding: 0; border-color: transparent; color: var(--soft); } .paged #tabs [aria-current] { color: var(--ink); background: #33393b; font-weight: 700; }
 .paged .page h2 { line-height: 28px; }
 @media (max-height: 600px) { .paged .page:not(.p-steps) h2 { line-height: 24px; } }
  .paged .page h2 small { display: none; }
@@ -147,6 +147,10 @@ footer a { color: inherit; }
 .paged .knob svg { flex: 0 1 78px; min-height: 0; width: 100% !important; margin: 2px 0; } .paged .notes svg { flex-basis: 92px; }
 .paged .switch button { margin-top: 6px; height: 40px; padding: 0; } .paged :is(.knob, .switch) .name { font-size: 11px; }
 .paged #kill { align-self: center; justify-self: center; height: 44px; }
+.paged .p-filter .part:nth-child(2) .spots { grid-template-columns: repeat(2, minmax(0, 1fr)); } .paged .p-filter .spots > span { display: none; }
+/* (the volume, by the strip at the top of every page; its value shows in the strip) */
+.paged header .knob { order: 4; flex-direction: row; align-items: center; gap: 2px; height: 40px; } .paged header .knob svg { flex: 0 0 44px; width: 44px !important; height: 40px; margin: 0; }
+.paged header .knob .name { font-size: 0; } .paged header .knob .name::before { content: "Vol"; font-size: 11px; } .paged header .knob .val { display: none; }
 .paged #seq { flex: 1; min-height: 0; margin: 0; border-radius: 0; box-shadow: none; padding: 0 8px; display: flex; flex-direction: column; }
 .paged #steps { flex: 1; min-height: 0; gap: 4px; padding: 0 0 6px; grid-template-rows: 44px auto minmax(0, 1fr) auto auto minmax(0, 1fr) auto auto; }
 .paged #playhead { top: -5px; bottom: 1px; } .paged #steps h2 { margin: 6px 0 0; line-height: 18px; }
