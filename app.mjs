@@ -292,9 +292,10 @@ function buildBay() {
 /* ---- the picture of what's heard: the wave, and a light behind the panel that swells with its low end ---- */
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 function scope(an) {
-    const c = $("scope"), g = c.getContext("2d"), glow = $("glow"), buf = new Float32Array(an.fftSize), W = c.width, H = c.height;
-    const span = 2600, k = 1 - Math.exp(-2 * Math.PI * 110 / an.context.sampleRate), fill = g.createLinearGradient(0, 0, 0, H);
-    for (const [at, a] of [[0, 0.75], [0.5, 0.05], [1, 0.75]]) fill.addColorStop(at, `rgba(255,120,40,${a})`);
+    const c = $("scope"), g = c.getContext("2d"), glow = $("glow"), buf = new Float32Array(an.fftSize);
+    const span = 2600, k = 1 - Math.exp(-2 * Math.PI * 110 / an.context.sampleRate), dpr = window.devicePixelRatio || 1;
+    const fit = () => { c.width = Math.round(c.clientWidth * dpr); c.height = Math.round(c.clientHeight * dpr); };
+    new ResizeObserver(fit).observe(c); fit();
     let low = 0;
     (function frame() {
         if (an.context.state === "closed") return;
@@ -303,12 +304,13 @@ function scope(an) {
         const now = Math.min(1, 3 * Math.sqrt(2 * e / buf.length)); low += (now - low) * (now > low ? 0.6 : 0.09);   /* (up at once, down slowly) */
         if (!still.matches) { glow.style.opacity = 0.25 + 0.75 * low; glow.style.transform = `scale(${1 + 0.035 * low})`; }
         let at = 0; for (let i = 1; i < buf.length - span; i++) if (buf[i - 1] < 0 && buf[i] >= 0) { at = i; break; }
-        const path = new Path2D(); for (let x = 0; x <= W; x += 2) path.lineTo(x, H / 2 * (1 - 0.92 * buf[at + Math.floor(x / W * (span - 1))]));
-        const body = new Path2D(path); body.lineTo(W, H / 2); body.lineTo(0, H / 2);
-        g.clearRect(0, 0, W, H); g.lineJoin = "round";
-        g.fillStyle = fill; g.globalAlpha = 0.35 + 0.65 * low; g.fill(body); g.globalAlpha = 1;
-        g.strokeStyle = `rgba(255,138,43,${0.12 + 0.2 * low})`; g.lineWidth = 12 + 12 * low; g.stroke(path);
-        g.strokeStyle = "#ffb27a"; g.lineWidth = 3; g.stroke(path);
+        const W = c.width, H = c.height, mid = Math.round(H / 2) + 0.5;
+        g.clearRect(0, 0, W, H); g.lineWidth = 1; g.strokeStyle = "#22282a"; g.beginPath();      /* (a scope's faint graticule) */
+        for (let i = 1; i < 16; i++) { const x = Math.round(W * i / 16) + 0.5; g.moveTo(x, 0); g.lineTo(x, H); }
+        g.moveTo(0, mid); g.lineTo(W, mid); g.stroke();
+        g.strokeStyle = "#c3cbc8"; g.lineWidth = 1.25 * dpr; g.lineJoin = "round"; g.beginPath();
+        for (let x = 0; x <= W; x++) g.lineTo(x, H / 2 * (1 - 0.9 * buf[at + Math.floor(x / W * (span - 1))]));
+        g.stroke();
         requestAnimationFrame(frame);
     })();
 }
