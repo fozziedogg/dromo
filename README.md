@@ -50,6 +50,7 @@ Download it (Code > Download ZIP) or clone it. It's a static page with nothing t
 Then open http://127.0.0.1:8000.
 
 - `synth.mjs`: the controls, presets and share links. `clock.mjs`: following MIDI clock. `app.mjs`: the page. `worklet.js`: the audio thread.
+- `count.mjs`: an anonymous count of visits, on the live page only. A copy of yours doesn't count.
 - `dromo.wasm`: the engine, compiled from the C in `engine/`. After a change there, `./engine/build.sh`
   rebuilds it (with Docker, or your own Emscripten: `EMCC=emcc ./engine/build.sh`).
 - `engine/moono/dsp/dfam.c` is Dromo's voice, steps and patch bay; `moono_delay.c` and `moono_spring.c` its

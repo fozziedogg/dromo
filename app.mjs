@@ -2,6 +2,7 @@
  * (snd) and is sent on; the audio starts with the first Play or strike, as browsers ask. */
 import { PARAMS, PRESETS, OPENING, SOURCES, DESTS, preset, valueText, resetValue, isOff, isIdle, isSwitch, stepText, snapVco, snapStep, tempoStep, canPatch, patch, wire, stateText, encode, decode } from "./synth.mjs";
 import { createClock } from "./clock.mjs";
+import { count } from "./count.mjs";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, parent, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; parent?.append(x); return x; };
@@ -103,7 +104,7 @@ async function strike(s) {
 
 /* ---- a DAW's MIDI clock: it starts, stops and sets the tempo ---- */
 let daw = null;                                     /* { clock, port: the input the clock comes from, midi } */
-function showPlaying(on) { playing = on; $("play").textContent = on ? "Stop" : "Play"; $("play").setAttribute("aria-pressed", on); if (!on) showStep(-1); }
+function showPlaying(on) { if (on && !playing) count("plays"); playing = on; $("play").textContent = on ? "Stop" : "Play"; $("play").setAttribute("aria-pressed", on); if (!on) showStep(-1); }
 /* the audio clock's moment that is heard at a time of the page's */
 function heardAt(ms) {
     const t = ctx.getOutputTimestamp?.();
@@ -429,3 +430,4 @@ addEventListener("keyup", (e) => { if (e.code === "Space" && e.target.tagName ==
 addEventListener("hashchange", fromLink);
 showBpm();
 if (!fromLink()) redraw();
+count("visits");
