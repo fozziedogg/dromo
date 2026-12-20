@@ -3,6 +3,7 @@
 import { PARAMS, PRESETS, OPENING, SOURCES, DESTS, preset, valueText, resetValue, isOff, isIdle, isSwitch, stepText, snapVco, snapStep, tempoStep, canPatch, patch, wire, stateText, encode, decode } from "./synth.mjs";
 import { createClock } from "./clock.mjs";
 import { countVisit } from "./count.mjs";
+import { paged, showNow, doneNow, startPhone } from "./phone.mjs";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, parent, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; parent?.append(x); return x; };
@@ -139,24 +140,36 @@ async function setSync(on) {
         if (daw) return;
         flush(); node.port.postMessage({ play: false, bpm }); showPlaying(false);
         daw = { midi, clock: createClock(), port: null }; midi.onstatechange = () => daw && listen(); listen();
-        say(midi.inputs.size ? "Waiting for your DAW's clock. Not set up yet? See the foot of the page." : "No MIDI ports found. The foot of the page shows how to turn one on.");
+        say(midi.inputs.size ? "Waiting for your DAW's clock. Not set up yet? " + (paged() ? "The menu shows how." : "See the foot of the page.") : "No MIDI ports found. The " + (paged() ? "menu" : "foot of the page") + " shows how to turn one on.");
     } else {
         for (const i of daw.midi.inputs.values()) i.onmidimessage = null;
         daw.midi.onstatechange = null; daw = null; showPlaying(false); setBpm(bpm); say("");
     }
-    $("sync").setAttribute("aria-pressed", on); for (const id of ["play", "play2", "bpm"]) $(id).disabled = on; dial.classList.toggle("idle", on);
+    $("sync").setAttribute("aria-pressed", on); for (const id of ["play", "bpm"]) $(id).disabled = on; dial.classList.toggle("idle", on);
 }
 
 /* ---- knobs, bars and switches ---- */
 /* snap: what Shift does to a pitch (note to note); without one, Shift is fine */
-/* (grab: the part a finger takes hold of; beside it, it scrolls the page: style.css) */
+/* (grab: the part a finger takes hold of where the page scrolls: style.css; on a phone's pages, all of it) */
 function dragged(x, { get, set, reset, name, text, travel, snap, arrow, grab = x }) {
     x.tabIndex = 0; x.setAttribute("role", "slider"); x.setAttribute("aria-label", name); x.setAttribute("aria-orientation", "vertical");
     x.setAttribute("aria-valuemin", 0); x.setAttribute("aria-valuemax", 100);
-    let y = 0, v = 0, held = false;
-    for (const t of ["pointerup", "pointercancel"]) x.addEventListener(t, () => { held = false; });
-    x.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch" && !grab.contains(e.target)) return; x.setPointerCapture(e.pointerId); y = e.clientY; v = get(); held = true; });
-    x.addEventListener("pointermove", (e) => { if (!held) return; const d = (y - e.clientY) / (travel * (!e.shiftKey ? 1 : snap ? 4 : 8)); y = e.clientY; if (!d) return; v = clamp(v + d); set(e.shiftKey && snap ? snap(v) : v); });
+    let y = 0, v = 0, held = false, tapped = -1e9, moved = 0;
+    const put = (n) => { set(n); showNow(name, text()); };
+    x.addEventListener("pointerdown", (e) => {
+        const finger = e.pointerType === "touch"; if (held || (finger && !paged() && !grab.contains(e.target))) return;
+        x.setPointerCapture(e.pointerId); y = e.clientY; held = true; moved = 0;
+        if (finger && e.timeStamp - tapped < 350) { tapped = -1e9; put(reset()); } else tapped = e.timeStamp;      /* (a double tap: not every phone says so itself) */
+        v = get(); showNow(name, text());
+    });
+    x.addEventListener("pointermove", (e) => {
+        if (!held || !x.hasPointerCapture(e.pointerId)) return;
+        const px = y - e.clientY, d = px / ((paged() && x.clientHeight > 120 ? x.clientHeight : travel) * (!e.shiftKey ? 1 : snap ? 4 : 8)); y = e.clientY; if (!d) return;
+        moved += Math.abs(px); if (moved > 8) tapped = -1e9;
+        v = clamp(v + d); put(e.shiftKey && snap ? snap(v) : v);
+    });
+    for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) x.addEventListener(t, () => { if (held) doneNow(); held = false; });
+    x.addEventListener("touchmove", (e) => { if (held && e.cancelable) e.preventDefault(); }, { passive: false });   /* (held: the page stays put, whatever the browser makes of touch-action) */
     x.addEventListener("dblclick", () => set(reset()));
     x.addEventListener("keydown", (e) => {
         const d = { ArrowUp: 0.01, ArrowRight: 0.01, ArrowDown: -0.01, ArrowLeft: -0.01, PageUp: 0.1, PageDown: -0.1 }[e.key];
@@ -188,7 +201,7 @@ function choice(parent, key, group) {
     const [name, , , opts] = PARAMS[key], x = el("div", "switch", parent);
     el("div", "name", x, shownName(name, group));
     const b = el("button", "", x);
-    b.onclick = (e) => change(key, (snd.p[key] + (e.shiftKey ? opts.length - 1 : 1)) % opts.length);
+    b.onclick = (e) => { change(key, (snd.p[key] + (e.shiftKey ? opts.length - 1 : 1)) % opts.length); showNow(group + " " + name, opts[snd.p[key]]); doneNow(); };
     draws.push(() => { b.textContent = opts[snd.p[key]]; b.setAttribute("aria-label", `${group} ${name}: ${opts[snd.p[key]]}`); x.classList.toggle("idle", isIdle(key, snd.p)); });
 }
 
@@ -256,7 +269,7 @@ function plug(s, d) {
 }
 function hold(s) {
     held = s; dragTo = null; aim(-1);
-    $("bayhint").textContent = s < 0 ? HINT : `${SOURCES[s]}: now choose where it goes. Esc to cancel.`;
+    $("bayhint").textContent = s < 0 ? HINT : `${SOURCES[s]}: now choose where it goes. ${paged() ? "Tap it again" : "Esc"} to cancel.`;
     srcEls.forEach((x, i) => { x.classList.toggle("held", i === s); x.setAttribute("aria-pressed", i === s); });
     dstEls.forEach((x, d) => { x.classList.toggle("can", s >= 0 && canPatch(s, d)); x.classList.toggle("no", s >= 0 && !canPatch(s, d)); });
     drawCables();
@@ -291,6 +304,7 @@ function buildBay() {
             moved = true; dragTo = [e.clientX, e.clientY]; aim(nearest(s, e.clientX, e.clientY)); drawCables();
         });
         x.addEventListener("pointerup", () => end(true));
+        x.addEventListener("touchmove", (e) => { if (from && ring && e.cancelable) e.preventDefault(); }, { passive: false });
         for (const t of ["pointercancel", "lostpointercapture"]) x.addEventListener(t, () => end(false));
         x.addEventListener("contextmenu", (e) => { if (finger) e.preventDefault(); else end(false); });   /* (a finger held still: not a menu) */
         x.addEventListener("click", (e) => { if (e.detail === 0) hold(held === s ? -1 : s); });
@@ -419,8 +433,7 @@ const shifted = (on) => document.body.classList.toggle("shift", on);
 addEventListener("keydown", (e) => { if (e.key === "Shift") shifted(true); });
 addEventListener("keyup", (e) => { if (e.key === "Shift") shifted(false); });
 addEventListener("blur", () => shifted(false));
-$("play").onclick = $("play2").onclick = () => setPlaying(!playing);
-for (const b of document.querySelectorAll("#jump [data-to]")) b.onclick = () => $(b.dataset.to).scrollIntoView({ behavior: still.matches ? "auto" : "smooth" });
+$("play").onclick = () => setPlaying(!playing);
 /* stopped and silent, echoes too; with a DAW, until it next starts */
 $("kill").onclick = () => { if (!node) return; flush(); if (!daw) node.port.postMessage({ play: false, bpm }); node.port.postMessage({ kill: 1 }); showPlaying(false); };
 $("sync").onclick = () => setSync(!daw);
@@ -440,5 +453,6 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => { if (e.code === "Space" && e.target.tagName === "BUTTON") e.preventDefault(); });
 addEventListener("hashchange", fromLink);
 showBpm();
+startPhone();
 if (!fromLink()) redraw();
 countVisit();
