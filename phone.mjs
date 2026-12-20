@@ -10,13 +10,14 @@ const MOVES = [
         .map(([from, which], i) => [from, which, () => $("pages").children[i]]),
     ["#scope, #status", [0, 1], () => $("now")],
     ['#face .knob[aria-label="Amp Volume"]', [0], () => document.querySelector("header")],
-    ["h1, #sync, #outfield, #share, footer", [0, 1, 2, 3, 4], () => $("menubody")],
+    ["h1, #sync, #outfield, #share, .code, footer", [0, 1, 2, 3, 4, 5],     /* (.code: an older copy of the page had a link) */
+        () => $("menubody")],
 ];
 const places = [];                                  /* [node, the marker where it lives, its place on a small screen] */
 function arrange() {
     if (!places.length) for (const [from, which, to] of MOVES) {
         const all = [...document.querySelectorAll(from)];
-        for (const i of which) { const mark = document.createComment(""); all[i].before(mark); places.push([all[i], mark, to()]); }
+        for (const i of which) if (all[i]) { const mark = document.createComment(""); all[i].before(mark); places.push([all[i], mark, to()]); }
     }
     document.body.classList.toggle("paged", small.matches);
     for (const [x, mark, to] of places) if (small.matches) to.append(x); else mark.after(x);

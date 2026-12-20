@@ -6,7 +6,7 @@
 <title>Dromo: a drum synth in your browser</title>
 <meta name="description" content="Dromo is a semi-modular percussion synth with eight steps and a patch bay, from the seque sequencer for Ableton Move. Play it here.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231a1c1d'/><circle cx='16' cy='16' r='8' fill='%23ff8a2b'/></svg>">
-<link rel="stylesheet" href="style.css">
+<style>html { background: #141a1b; } body:not(.ready) { visibility: hidden; }</style>
 </head>
 <body>
 <header>
@@ -94,10 +94,23 @@
 </footer>
 <dialog id="menu" aria-label="Menu"><button id="closemenu">Close</button><div id="menubody"></div></dialog>
 <script type="module">
-  /* a browser may keep old copies of these for a while: ask for the current ones, all from the same version, then start */
+  /* a browser may keep old copies of these for a while, and a mix of old and new breaks the page: ask for the current
+   * ones, all of them, the style and this page too, then start */
+  const current = (f) => fetch(f, { cache: "no-cache" });
   const files = ["synth.mjs", "clock.mjs", "count.mjs", "phone.mjs", "app.mjs", "worklet.js", "dromo.wasm"];
-  await Promise.all(files.map((f) => fetch(f, { cache: "no-cache" }).then((r) => r.arrayBuffer()).catch(() => {})));
-  import("./app.mjs");
+  const [css, newest] = await Promise.all([
+    current("style.css").then((r) => (r.ok ? r.text() : "")).catch(() => ""),
+    current(location.pathname).then((r) => r.headers.get("Last-Modified")).catch(() => null),
+    ...files.map((f) => current(f).then((r) => r.arrayBuffer()).catch(() => {})),
+  ]);
+  /* this page itself an old copy: once more, from the top (once for each new one, whatever happens) */
+  let again = false;
+  try { again = Date.parse(newest) - Date.parse(document.lastModified) > 1500 && sessionStorage.getItem("dromo-page") !== newest; if (again) sessionStorage.setItem("dromo-page", newest); } catch { again = false; }
+  if (again) location.reload();
+  else {
+    const style = document.createElement(css ? "style" : "link"); if (css) style.textContent = css; else { style.rel = "stylesheet"; style.href = "style.css"; }
+    document.head.append(style); document.body.classList.add("ready"); import("./app.mjs");
+  }
 </script>
 </body>
 </html>
