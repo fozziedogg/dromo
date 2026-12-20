@@ -15,8 +15,8 @@
   <button id="sync" aria-pressed="false">Sync to DAW</button>
   <div class="field"><label for="bpm">Tempo</label><div id="dial"><svg viewBox="0 0 56 56" aria-hidden="true"><path class="t" fill="none" stroke-width="6" stroke-linecap="round"/><path class="v" fill="none" stroke-width="6" stroke-linecap="round"/><circle cx="28" cy="28" r="17" fill="url(#rim)"/><circle cx="28" cy="28" r="15" fill="url(#cap)"/><path class="p" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></div><input id="bpm" type="text" value="120" inputmode="decimal" autocomplete="off"></div>
   <label class="field">Sound <select id="preset"></select></label>
-  <label class="field" id="outfield" hidden>Output <select id="out"><option value="">This computer's usual</option><option value="?">Choose another…</option></select></label>
-  <button id="share">Copy link to this sound</button>
+  <label class="field" id="outfield" hidden>Output <select id="out"><option value="">Default</option><option value="?">Choose another…</option></select></label>
+  <button id="share">Copy link</button>
   <a class="code" href="https://github.com/fozziedogg/dromo">Get the code</a>
   <p id="status" role="status"></p>
 </header>
@@ -65,10 +65,15 @@
       <li><b>Install a virtual audio cable</b>, if you don't have one.
         <ul>
           <li><b>Mac:</b> <a href="https://existential.audio/blackhole/">BlackHole 2ch</a>. If you have Pro Tools, its Pro Tools Audio Bridge works too.</li>
-          <li><b>Windows:</b> <a href="https://vb-audio.com/Cable/">VB-CABLE</a>.</li>
+          <li><b>Windows:</b> <a href="https://vb-audio.com/Cable/">VB-CABLE</a>. Restart the PC after installing it.</li>
         </ul></li>
-      <li><b>Choose it as Dromo's output.</b> At the top of this page, open Output and pick "Choose another…". The browser asks for the microphone, because that's the only way it lets a page list your outputs. Dromo switches it off at once and records nothing. Then pick the cable from the list.</li>
-      <li><b>Choose it as your DAW's input.</b> In Live, open Settings &gt; Audio and set Audio Input Device to the cable. Add an audio track with Audio From set to Ext. In, and set Monitor to In.</li>
+      <li><b>Choose it as Dromo's output.</b> At the top of this page, open Output and pick "Choose another…". The browser asks for the microphone, because that's the only way it lets a page list your outputs. Dromo switches it off at once and records nothing. Then pick the cable from the list: BlackHole 2ch on a Mac, or <b>CABLE Input</b> on Windows.</li>
+      <li><b>Choose it as your DAW's input.</b> In Live, open Settings &gt; Audio:
+        <ul>
+          <li><b>Mac:</b> set Audio Input Device to BlackHole 2ch.</li>
+          <li><b>Windows:</b> set Driver Type to MME/DirectX, then Audio Input Device to <b>CABLE Output</b>, the other end of the same cable. (With ASIO, Live takes its input and output from one device, so the cable can't be the input alone.)</li>
+        </ul>
+        Then add an audio track with Audio From set to Ext. In, and set Monitor to In.</li>
     </ol>
     <p>You now hear Dromo only through your DAW. If it arrives late when synced, use a negative MIDI Clock Sync Delay to bring it forward.</p>
   </section>

@@ -324,7 +324,7 @@ async function listOuts() {
     const sel = $("out"); sel.querySelectorAll("[data-device]").forEach((o) => o.remove());
     for (const d of list) { const o = el("option", "", null, d.label); o.value = d.deviceId; o.dataset.device = 1; sel.lastElementChild.before(o); }
     sel.lastElementChild.hidden = list.length > 0;
-    if (outId && !list.some((d) => d.deviceId === outId)) { if (await setOut("")) say("That output went away, so the sound is back on this computer's usual one."); }
+    if (outId && !list.some((d) => d.deviceId === outId)) { if (await setOut("")) say("That output went away, so the sound is back on the default one."); }
     sel.value = outId;
     return list.length;
 }

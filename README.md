@@ -17,7 +17,7 @@ for Ableton Move. This page runs the same engine, compiled to WebAssembly.
 - **Patch bay:** drag from a source to a destination, or click one and then the other. Click a plugged
   destination to pull its cable.
 - **Kill**, by the volume, silences everything at once, for when a patch or the delay runs away.
-- **Copy link to this sound** puts the whole sound in a link you can send.
+- **Copy link** puts the whole sound in a link you can send.
 
 ## Playing along with a DAW
 
@@ -37,7 +37,8 @@ If it sits slightly early or late, move the DAW's own clock delay for that port.
 
 In Chrome or Edge, with a virtual audio cable ([BlackHole](https://existential.audio/blackhole/) on a Mac,
 [VB-CABLE](https://vb-audio.com/Cable/) on Windows): choose it under **Output** on the page, then as the DAW's
-audio input. The foot of the page has the steps. The browser asks for the microphone only because that's how it
+audio input. On Windows, pick CABLE Input on the page and CABLE Output in the DAW. The foot of the page has the
+steps. The browser asks for the microphone only because that's how it
 lets a page list outputs; it's switched off at once and nothing is recorded.
 
 ## The code: run it, change it
