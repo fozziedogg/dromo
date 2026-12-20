@@ -249,8 +249,8 @@ function drawCables() {
     const svg = $("cables"), box = svg.getBoundingClientRect(); svg.replaceChildren();
     const at = (x) => { const r = x.querySelector("b").getBoundingClientRect(); return [r.x + r.width / 2 - box.x, r.y + r.height / 2 - box.y]; };
     const draw = ([x0, y0], [x1, y1], c) => {
-        const sag = 30 + Math.abs(x1 - x0) * 0.12, p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        p.setAttribute("d", `M ${x0} ${y0} C ${x0} ${y0 + sag + 30}, ${x1} ${y1 - 30 + sag}, ${x1} ${y1}`); p.setAttribute("stroke", c);
+        const sag = 14 + Math.abs(y1 - y0) * 0.06, out = 34 + Math.abs(y1 - y0) * 0.12, p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        p.setAttribute("d", `M ${x0} ${y0} C ${x0 + out} ${y0 + sag}, ${x1 - out} ${y1 + sag}, ${x1} ${y1}`); p.setAttribute("stroke", c);
         for (const cls of ["under", "shine"]) { const q = p.cloneNode(); q.removeAttribute("stroke"); q.setAttribute("class", cls); cls === "under" ? svg.append(q, p) : svg.append(q); }
     };
     snd.cables.forEach((d, s) => { if (d >= 0) draw(at(srcEls[s]), at(dstEls[d]), SOURCE_COLOURS[s]); });

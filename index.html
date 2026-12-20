@@ -27,17 +27,22 @@
 </defs></svg>
 <div class="stage"><div id="glow"></div>
 <main class="slab">
+  <div class="desk">
   <div id="face"></div>
   <canvas id="scope" aria-hidden="true"></canvas>
   <section class="steps" aria-label="Steps">
     <div id="steps"></div>
   </section>
   <div id="panel"></div>
+  </div>
   <section id="bay" aria-label="Patch bay">
     <h2>Patch bay</h2>
-    <p class="hint" id="bayhint">Drag from a source to a destination, or click one and then the other. Click a plugged destination to pull its cable.</p>
-    <div id="sources" class="jacks"></div>
-    <div id="dests" class="jacks"></div>
+    <p class="hint" id="bayhint">Drag a cable from left to right, or click one end and then the other. Click a plugged destination to pull it.</p>
+    <div class="columns">
+      <h3>From</h3><h3>To</h3>
+      <div id="sources" class="jacks"></div>
+      <div id="dests" class="jacks"></div>
+    </div>
     <svg id="cables" aria-hidden="true"></svg>
   </section>
 </main></div>
