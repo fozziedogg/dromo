@@ -2,7 +2,7 @@
  * (snd) and is sent on; the audio starts with the first Play or strike, as browsers ask. */
 import { PARAMS, PRESETS, OPENING, SOURCES, DESTS, preset, valueText, resetValue, isOff, isIdle, isSwitch, stepText, snapVco, snapStep, tempoStep, canPatch, patch, wire, stateText, encode, decode } from "./synth.mjs";
 import { createClock } from "./clock.mjs";
-import { count } from "./count.mjs";
+import { countVisit } from "./count.mjs";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, parent, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; parent?.append(x); return x; };
@@ -89,8 +89,8 @@ async function ready() {
 async function setPlaying(on) {
     if (daw) { say("Your DAW starts and stops it. Press Sync to DAW again to let go."); return; }
     playing = on;
-    $("play").textContent = on ? "Stop" : "Play"; $("play").setAttribute("aria-pressed", on);
-    if (on && !(await ready())) { playing = false; $("play").textContent = "Play"; $("play").setAttribute("aria-pressed", false); return; }
+    playButtons();
+    if (on && !(await ready())) { playing = false; playButtons(); return; }
     if (playing) node.port.postMessage({ set: [["df_start", "0"]] });
     flush(); sendTransport();
     if (!playing) showStep(-1);
@@ -104,7 +104,8 @@ async function strike(s) {
 
 /* ---- a DAW's MIDI clock: it starts, stops and sets the tempo ---- */
 let daw = null;                                     /* { clock, port: the input the clock comes from, midi } */
-function showPlaying(on) { if (on && !playing) count("plays"); playing = on; $("play").textContent = on ? "Stop" : "Play"; $("play").setAttribute("aria-pressed", on); if (!on) showStep(-1); }
+function playButtons() { for (const b of document.querySelectorAll(".play")) { b.textContent = playing ? "Stop" : "Play"; b.setAttribute("aria-pressed", playing); } }
+function showPlaying(on) { playing = on; playButtons(); if (!on) showStep(-1); }
 /* the audio clock's moment that is heard at a time of the page's */
 function heardAt(ms) {
     const t = ctx.getOutputTimestamp?.();
@@ -141,34 +142,19 @@ async function setSync(on) {
         for (const i of daw.midi.inputs.values()) i.onmidimessage = null;
         daw.midi.onstatechange = null; daw = null; showPlaying(false); setBpm(bpm); say("");
     }
-    $("sync").setAttribute("aria-pressed", on); for (const id of ["play", "bpm"]) $(id).disabled = on; dial.classList.toggle("idle", on);
+    $("sync").setAttribute("aria-pressed", on); for (const id of ["play", "play2", "bpm"]) $(id).disabled = on; dial.classList.toggle("idle", on);
 }
 
 /* ---- knobs, bars and switches ---- */
-/* A finger: a swipe scrolls the page, whatever it starts on. Sideways, or after a moment's hold, it has hold of the
- * control instead. Says whether a drag is the control's (a mouse's always is) */
-const HOLD_MS = 180;
-function grip(x) {
-    let from = null, on = false, timer = 0;
-    const take = () => { on = true; x.classList.add("grabbed"); }, drop = () => { clearTimeout(timer); from = null; on = false; x.classList.remove("grabbed"); };
-    x.addEventListener("pointerdown", (e) => { drop(); if (e.pointerType !== "touch") return; from = [e.clientX, e.clientY]; timer = setTimeout(take, HOLD_MS); });
-    x.addEventListener("pointermove", (e) => {
-        if (!from || on) return;
-        const dx = Math.abs(e.clientX - from[0]), dy = Math.abs(e.clientY - from[1]);
-        if (dx > 6 && dx > dy) { clearTimeout(timer); take(); } else if (dy > 8) clearTimeout(timer);
-    });
-    x.addEventListener("touchmove", (e) => { if (on && e.cancelable) e.preventDefault(); }, { passive: false });
-    x.addEventListener("contextmenu", (e) => { if (from) { e.preventDefault(); e.stopImmediatePropagation(); } });   /* (a long press) */
-    for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) x.addEventListener(t, () => setTimeout(drop));
-    return (e) => e.pointerType !== "touch" || on;
-}
 /* snap: what Shift does to a pitch (note to note); without one, Shift is fine */
-function dragged(x, { get, set, reset, name, text, travel, snap, arrow }) {
+/* (grab: the part a finger takes hold of; beside it, it scrolls the page: style.css) */
+function dragged(x, { get, set, reset, name, text, travel, snap, arrow, grab = x }) {
     x.tabIndex = 0; x.setAttribute("role", "slider"); x.setAttribute("aria-label", name); x.setAttribute("aria-orientation", "vertical");
     x.setAttribute("aria-valuemin", 0); x.setAttribute("aria-valuemax", 100);
-    let y = 0, v = 0; const mine = grip(x), along = (e) => (e.pointerType === "touch" ? e.clientY - e.clientX : e.clientY);   /* (a finger: up or right) */
-    x.addEventListener("pointerdown", (e) => { x.setPointerCapture(e.pointerId); y = along(e); v = get(); });
-    x.addEventListener("pointermove", (e) => { if (!x.hasPointerCapture(e.pointerId)) return; if (!mine(e)) { y = along(e); return; } const d = (y - along(e)) / (travel * (!e.shiftKey ? 1 : snap ? 4 : 8)); y = along(e); if (!d) return; v = clamp(v + d); set(e.shiftKey && snap ? snap(v) : v); });
+    let y = 0, v = 0, held = false;
+    for (const t of ["pointerup", "pointercancel"]) x.addEventListener(t, () => { held = false; });
+    x.addEventListener("pointerdown", (e) => { if (e.pointerType === "touch" && !grab.contains(e.target)) return; x.setPointerCapture(e.pointerId); y = e.clientY; v = get(); held = true; });
+    x.addEventListener("pointermove", (e) => { if (!held) return; const d = (y - e.clientY) / (travel * (!e.shiftKey ? 1 : snap ? 4 : 8)); y = e.clientY; if (!d) return; v = clamp(v + d); set(e.shiftKey && snap ? snap(v) : v); });
     x.addEventListener("dblclick", () => set(reset()));
     x.addEventListener("keydown", (e) => {
         const d = { ArrowUp: 0.01, ArrowRight: 0.01, ArrowDown: -0.01, ArrowLeft: -0.01, PageUp: 0.1, PageDown: -0.1 }[e.key];
@@ -188,7 +174,7 @@ function knob(parent, key, group) {
     el("div", "name", x, shownName(name, group));
     x.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 56 50" aria-hidden="true"><path d="${arc(0, 1)}" fill="none" stroke="#3b4042" stroke-width="5" stroke-linecap="round"/><path class="g" fill="none" stroke="var(--c)" stroke-width="10" stroke-linecap="round"/><path class="v" fill="none" stroke="var(--c)" stroke-width="5" stroke-linecap="round"/><circle cx="28" cy="31" r="21" fill="url(#shade)"/><circle cx="28" cy="28" r="17" fill="url(#rim)"/><circle cx="28" cy="28" r="15" fill="url(#cap)"/><path class="p" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>`);
     const val = el("div", "val", x), v = x.querySelector(".v"), glow = x.querySelector(".g"), p = x.querySelector(".p"), text = () => valueText(key, snd.p[key], snd.p);
-    const aria = dragged(x, { name: group + " " + name, text, travel: 220, snap: /^vco[12]_freq$/.test(key) ? snapVco : undefined, arrow: key === "tempo" ? tempoStep : undefined, get: () => snd.p[key], set: (n) => change(key, n), reset: () => resetValue(key) });
+    const aria = dragged(x, { grab: x.querySelector("svg"), name: group + " " + name, text, travel: 220, snap: /^vco[12]_freq$/.test(key) ? snapVco : undefined, arrow: key === "tempo" ? tempoStep : undefined, get: () => snd.p[key], set: (n) => change(key, n), reset: () => resetValue(key) });
     draws.push(() => {
         const f = snd.p[key], from = kind === "bip" ? 0.5 : 0, off = isOff(key, f);
         const lit = off || f === from ? "" : arc(Math.min(from, f), Math.max(from, f)); v.setAttribute("d", lit); glow.setAttribute("d", lit);
@@ -285,22 +271,23 @@ function buildBay() {
     SOURCES.forEach((name, s) => {
         const x = el("button", "jack", $("sources")); el("b", "", x); el("span", "", x, name); x.style.setProperty("--c", SOURCE_COLOURS[s]); srcEls.push(x);
         /* a drag: the cable follows, and jumps to the nearest socket it can go in; let go anywhere else, it's gone */
-        let from = null, was = false, moved = false; const mine = grip(x);
+        let from = null, was = false, moved = false; let finger = false, ring = true;
         const end = (plugIt) => {
             if (!from) return;
             const d = target; from = null;
             if (plugIt && moved && d >= 0) plug(s, d); else if (moved || !plugIt || was) hold(-1);
         };
-        x.addEventListener("pointerdown", (e) => { if (e.button) return; x.setPointerCapture(e.pointerId); from = [e.clientX, e.clientY]; was = held === s; moved = false; hold(s); });
+        x.addEventListener("pointerdown", (e) => { if (e.button) return; finger = e.pointerType === "touch"; ring = !finger || e.target.tagName === "B"; x.setPointerCapture(e.pointerId); from = [e.clientX, e.clientY]; was = held === s; moved = false; hold(s); });
         x.addEventListener("pointermove", (e) => {
             if (!from) return;
             if (!e.buttons) { end(false); return; }                  /* (let go where the page couldn't see it) */
-            if (!mine(e)) return;
+            if (!ring) return;                                       /* (a finger on the name: a tap, or the page scrolls) */
             if (!moved && Math.hypot(e.clientX - from[0], e.clientY - from[1]) <= 8) return;
             moved = true; dragTo = [e.clientX, e.clientY]; aim(nearest(s, e.clientX, e.clientY)); drawCables();
         });
         x.addEventListener("pointerup", () => end(true));
-        for (const t of ["pointercancel", "lostpointercapture", "contextmenu"]) x.addEventListener(t, () => end(false));
+        for (const t of ["pointercancel", "lostpointercapture"]) x.addEventListener(t, () => end(false));
+        x.addEventListener("contextmenu", (e) => { if (finger) e.preventDefault(); else end(false); });   /* (a finger held still: not a menu) */
         x.addEventListener("click", (e) => { if (e.detail === 0) hold(held === s ? -1 : s); });
         draws.push(() => { const d = snd.cables[s]; x.setAttribute("aria-label", `Source ${name}` + (d >= 0 ? `, into ${DESTS[d]}` : "")); });
     });
@@ -427,7 +414,8 @@ const shifted = (on) => document.body.classList.toggle("shift", on);
 addEventListener("keydown", (e) => { if (e.key === "Shift") shifted(true); });
 addEventListener("keyup", (e) => { if (e.key === "Shift") shifted(false); });
 addEventListener("blur", () => shifted(false));
-$("play").onclick = () => setPlaying(!playing);
+$("play").onclick = $("play2").onclick = () => setPlaying(!playing);
+for (const b of document.querySelectorAll("#jump [data-to]")) b.onclick = () => $(b.dataset.to).scrollIntoView({ behavior: still.matches ? "auto" : "smooth" });
 /* stopped and silent, echoes too; with a DAW, until it next starts */
 $("kill").onclick = () => { if (!node) return; flush(); if (!daw) node.port.postMessage({ play: false, bpm }); node.port.postMessage({ kill: 1 }); showPlaying(false); };
 $("sync").onclick = () => setSync(!daw);
@@ -448,4 +436,4 @@ addEventListener("keyup", (e) => { if (e.code === "Space" && e.target.tagName ==
 addEventListener("hashchange", fromLink);
 showBpm();
 if (!fromLink()) redraw();
-count("visits");
+countVisit();
