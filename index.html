@@ -13,19 +13,23 @@
   <h1>Dromo</h1>
   <button id="play" class="play" aria-pressed="false">Play</button>
   <button id="sync" aria-pressed="false">Sync to DAW</button>
-  <div class="field"><label for="bpm">Tempo</label><div id="dial"><svg viewBox="0 0 56 56" aria-hidden="true"><path class="t" fill="none" stroke-width="6" stroke-linecap="round"/><path class="v" fill="none" stroke-width="6" stroke-linecap="round"/><circle cx="28" cy="28" r="17"/><path class="p" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></div><input id="bpm" type="text" value="120" inputmode="decimal" autocomplete="off"></div>
+  <div class="field"><label for="bpm">Tempo</label><div id="dial"><svg viewBox="0 0 56 56" aria-hidden="true"><path class="t" fill="none" stroke-width="6" stroke-linecap="round"/><path class="v" fill="none" stroke-width="6" stroke-linecap="round"/><circle cx="28" cy="28" r="17" fill="url(#rim)"/><circle cx="28" cy="28" r="15" fill="url(#cap)"/><path class="p" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></div><input id="bpm" type="text" value="120" inputmode="decimal" autocomplete="off"></div>
   <label class="field">Sound <select id="preset"></select></label>
   <button id="share">Copy link to this sound</button>
   <a class="code" href="https://github.com/fozziedogg/dromo">Get the code</a>
   <p id="status" role="status"></p>
 </header>
+<svg class="defs" aria-hidden="true"><defs>
+  <radialGradient id="cap" cx=".38" cy=".28" r=".85"><stop offset="0" stop-color="#5c6467"/><stop offset=".45" stop-color="#2c3133"/><stop offset="1" stop-color="#0d0f10"/></radialGradient>
+  <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7b8487"/><stop offset=".4" stop-color="#24282a"/><stop offset="1" stop-color="#050606"/></linearGradient>
+  <radialGradient id="shade"><stop offset=".55" stop-color="#000" stop-opacity=".75"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+</defs></svg>
+<div class="stage"><div id="glow"></div>
 <main class="slab">
   <div id="face"></div>
+  <canvas id="scope" width="1240" height="260" aria-hidden="true"></canvas>
   <section class="steps" aria-label="Steps">
     <div id="steps"></div>
-    <div class="out">
-      <canvas id="scope" width="480" height="240" aria-hidden="true"></canvas>
-    </div>
   </section>
   <div id="panel"></div>
   <section id="bay" aria-label="Patch bay">
@@ -35,7 +39,7 @@
     <div id="dests" class="jacks"></div>
     <svg id="cables" aria-hidden="true"></svg>
   </section>
-</main>
+</main></div>
 <footer>
   <p>Drag a knob or a bar up or down. Hold Shift and the pitches move from note to note, while everything else moves finely. A step with its velocity at the bottom rests. Double-click puts it back to zero or its starting value. Space plays and stops; keys 1 to 8 strike the steps.</p>
   <p>If you know Moog's DFAM, the two rows of knobs at the top are in its order, so its patches are easy to copy across. Step range at 10 octaves matches it too. Drive, the LFO, the delay and the spring are Dromo's own.</p>

@@ -29,7 +29,8 @@ const draws = [], redraw = () => draws.forEach((d) => d());
 const say = (t) => { $("status").textContent = t; };
 
 /* ---- the engine ---- */
-let node = null, ctx = null, starting = null;
+let node = null, ctx = null, starting = null, master = null;
+let cold = true;                                    /* the audio has been off: wake it silent (wake) */
 const pending = new Map();
 function send(k, v) {
     if (!node) return;                              /* (not started: the whole sound goes when it does) */
@@ -51,16 +52,37 @@ async function boot() {
     await new Promise((ok, no) => {
         n.port.onmessage = ({ data: d }) => { if (d.ready) ok(); else if (d.error) no(new Error(d.error)); else if (d.step !== undefined) showStep(d.step); };
         n.onprocessorerror = () => { no(new Error("the synth stopped")); say("The synth stopped. Reload the page to start it again."); };
-        n.port.postMessage({ wasm }, [wasm]);
+        n.port.postMessage({ wasm, state: stateText(snd) }, [wasm]);
     });
-    const an = ctx.createAnalyser(); an.fftSize = 2048;
-    n.connect(an).connect(ctx.destination);
+    const an = ctx.createAnalyser(); an.fftSize = 4096;
+    master = ctx.createGain(); master.gain.value = 0;
+    n.connect(an).connect(master).connect(ctx.destination);
+    ctx.onstatechange = () => { if (ctx && ctx.state !== "running") cold = true; };
     node = n; sendSound(); scope(an);
     await running;
 }
+/* back from being off: whatever was still ringing is emptied, unheard, and the sound let in once the audio runs steadily */
+function fade(to, s) { const g = master.gain, t = ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(to, t + s); }
+async function wake() {
+    cold = false; master.gain.cancelScheduledValues(0); master.gain.value = 0;
+    if (!playing || !daw) node.port.postMessage({ kill: 1 });
+    const from = ctx.currentTime, gaveUp = performance.now() + 1000;
+    while (ctx.currentTime < from + 0.06 && performance.now() < gaveUp) await new Promise((ok) => setTimeout(ok, 10));
+    fade(1, 0.008);
+}
+/* left: playing, it plays on in the background; stopped, the audio goes off. The page gone: always off */
+let leaving = 0;
+function rest() {
+    if (!node || ctx.state !== "running") return;
+    fade(0, 0.05); cold = true; clearTimeout(leaving);
+    leaving = setTimeout(() => { if (cold) ctx?.suspend(); }, 120);
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden && !playing && !daw) rest(); });
+addEventListener("pagehide", () => { if (!node) return; if (daw) setSync(false); else if (playing) { showPlaying(false); sendTransport(); } rest(); });
 async function ready() {
-    try { if (!starting) { say("Starting…"); starting = boot(); starting.then(() => say(""), () => {}); } await starting; if (ctx.state !== "running") await ctx.resume(); return true; }
-    catch (e) { starting = null; ctx?.close(); ctx = node = null; say("Couldn't start: " + e.message + "."); return false; }
+    clearTimeout(leaving);
+    try { if (!starting) { say("Starting…"); starting = boot(); starting.then(() => say(""), () => {}); } await starting; if (ctx.state !== "running") await ctx.resume(); if (cold) await wake(); return true; }
+    catch (e) { starting = null; ctx?.close(); ctx = node = master = null; cold = true; say("Couldn't start: " + e.message + "."); return false; }
 }
 async function setPlaying(on) {
     if (daw) { say("Your DAW starts and stops it. Press Sync to DAW again to let go."); return; }
@@ -145,12 +167,12 @@ const shownName = (name, group) => (/^VCO/.test(group) ? group + " " + name.toLo
 function knob(parent, key, group) {
     const [name, kind] = PARAMS[key], x = el("div", "knob" + (/^vco[12]_freq$/.test(key) ? " notes" : ""), parent);
     el("div", "name", x, shownName(name, group));
-    x.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 56 50" aria-hidden="true"><path d="${arc(0, 1)}" fill="none" stroke="#3b4042" stroke-width="5" stroke-linecap="round"/><path class="v" fill="none" stroke="var(--c)" stroke-width="5" stroke-linecap="round"/><circle cx="28" cy="28" r="16" fill="#2d3133"/><path class="p" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>`);
-    const val = el("div", "val", x), v = x.querySelector(".v"), p = x.querySelector(".p"), text = () => valueText(key, snd.p[key], snd.p);
+    x.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 56 50" aria-hidden="true"><path d="${arc(0, 1)}" fill="none" stroke="#3b4042" stroke-width="5" stroke-linecap="round"/><path class="g" fill="none" stroke="var(--c)" stroke-width="10" stroke-linecap="round"/><path class="v" fill="none" stroke="var(--c)" stroke-width="5" stroke-linecap="round"/><circle cx="28" cy="31" r="21" fill="url(#shade)"/><circle cx="28" cy="28" r="17" fill="url(#rim)"/><circle cx="28" cy="28" r="15" fill="url(#cap)"/><path class="p" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>`);
+    const val = el("div", "val", x), v = x.querySelector(".v"), glow = x.querySelector(".g"), p = x.querySelector(".p"), text = () => valueText(key, snd.p[key], snd.p);
     const aria = dragged(x, { name: group + " " + name, text, travel: 220, snap: /^vco[12]_freq$/.test(key) ? snapVco : undefined, arrow: key === "tempo" ? tempoStep : undefined, get: () => snd.p[key], set: (n) => change(key, n), reset: () => resetValue(key) });
     draws.push(() => {
         const f = snd.p[key], from = kind === "bip" ? 0.5 : 0, off = isOff(key, f);
-        v.setAttribute("d", off || f === from ? "" : arc(Math.min(from, f), Math.max(from, f)));
+        const lit = off || f === from ? "" : arc(Math.min(from, f), Math.max(from, f)); v.setAttribute("d", lit); glow.setAttribute("d", lit);
         p.setAttribute("d", `M ${point(f, 7)} L ${point(f, 14)}`);
         val.textContent = text(); x.classList.toggle("off", off); x.classList.toggle("idle", isIdle(key, snd.p)); aria();
     });
@@ -165,7 +187,10 @@ function choice(parent, key, group) {
 
 /* ---- the steps: the pads, then a row for pitch and a row for velocity ---- */
 const pads = [];
-function showStep(s) { pads.forEach((x, i) => x.classList.toggle("now", playing && i === s)); }
+function showStep(s) {
+    pads.forEach((x, i) => x.classList.toggle("now", playing && i === s));
+    if (playing && s >= 0) pads[s].style.setProperty("--hit", snd.mute[s] ? 0 : snd.vel[s]);       /* (as bright as it is loud) */
+}
 function row(which, title, colour, key, reset, text, snap) {
     const h = el("h2", "", $("steps"), title); if (snap) el("small", "", h, "Hold Shift to move by notes"); h.style.setProperty("--c", `var(--${colour})`);
     const bars = Array.from({ length: 8 }, () => el("div", "bar" + (which === "pitch" ? " mid" : ""), $("steps")));
@@ -198,14 +223,23 @@ function buildSteps() {
 
 /* ---- the patch bay ---- */
 const srcEls = [], dstEls = [];
-let held = -1, dragTo = null;
+let held = -1, dragTo = null, target = -1;
+const HINT = $("bayhint").textContent;
+function aim(d) { target = d; dstEls.forEach((x, i) => x.classList.toggle("aim", i === d)); }
+/* the socket a cable let go here goes into: the closest within reach, or -1 */
+function nearest(s, x, y) {
+    let best = -1, reach = 44;
+    dstEls.forEach((j, d) => { const r = j.querySelector("b").getBoundingClientRect(), m = Math.hypot(r.x + r.width / 2 - x, r.y + r.height / 2 - y); if (m < reach && canPatch(s, d)) { best = d; reach = m; } });
+    return best;
+}
 function plug(s, d) {
     const before = snd.cables; snd.cables = patch(before, s, d);
     snd.cables.forEach((x, i) => { if (x !== before[i]) send("df_c" + i, String(x)); });
     hold(-1); edited(); redraw();
 }
 function hold(s) {
-    held = s; dragTo = null;
+    held = s; dragTo = null; aim(-1);
+    $("bayhint").textContent = s < 0 ? HINT : `${SOURCES[s]}: now choose where it goes. Esc to cancel.`;
     srcEls.forEach((x, i) => { x.classList.toggle("held", i === s); x.setAttribute("aria-pressed", i === s); });
     dstEls.forEach((x, d) => { x.classList.toggle("can", s >= 0 && canPatch(s, d)); x.classList.toggle("no", s >= 0 && !canPatch(s, d)); });
     drawCables();
@@ -215,24 +249,31 @@ function drawCables() {
     const at = (x) => { const r = x.querySelector("b").getBoundingClientRect(); return [r.x + r.width / 2 - box.x, r.y + r.height / 2 - box.y]; };
     const draw = ([x0, y0], [x1, y1], c) => {
         const sag = 30 + Math.abs(x1 - x0) * 0.12, p = document.createElementNS("http://www.w3.org/2000/svg", "path");
-        p.setAttribute("d", `M ${x0} ${y0} C ${x0} ${y0 + sag + 30}, ${x1} ${y1 - 30 + sag}, ${x1} ${y1}`); p.setAttribute("stroke", c); svg.append(p);
+        p.setAttribute("d", `M ${x0} ${y0} C ${x0} ${y0 + sag + 30}, ${x1} ${y1 - 30 + sag}, ${x1} ${y1}`); p.setAttribute("stroke", c);
+        for (const cls of ["under", "shine"]) { const q = p.cloneNode(); q.removeAttribute("stroke"); q.setAttribute("class", cls); cls === "under" ? svg.append(q, p) : svg.append(q); }
     };
     snd.cables.forEach((d, s) => { if (d >= 0) draw(at(srcEls[s]), at(dstEls[d]), SOURCE_COLOURS[s]); });
-    if (held >= 0 && dragTo) draw(at(srcEls[held]), [dragTo[0] - box.x, dragTo[1] - box.y], SOURCE_COLOURS[held]);
+    if (held >= 0 && dragTo) draw(at(srcEls[held]), target >= 0 ? at(dstEls[target]) : [dragTo[0] - box.x, dragTo[1] - box.y], SOURCE_COLOURS[held]);
 }
 function buildBay() {
     SOURCES.forEach((name, s) => {
         const x = el("button", "jack", $("sources")); el("b", "", x); el("span", "", x, name); x.style.setProperty("--c", SOURCE_COLOURS[s]); srcEls.push(x);
-        let from = null, was = false;
-        x.addEventListener("pointerdown", (e) => { x.setPointerCapture(e.pointerId); from = [e.clientX, e.clientY]; was = held === s; hold(s); });
-        x.addEventListener("pointermove", (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 8 || dragTo) { dragTo = [e.clientX, e.clientY]; drawCables(); } });
-        x.addEventListener("pointerup", (e) => {
-            const moved = dragTo; from = null;
-            if (!moved) { if (was) hold(-1); return; }
-            const d = dstEls.indexOf(document.elementFromPoint(e.clientX, e.clientY)?.closest(".jack"));
-            if (d >= 0 && canPatch(s, d)) plug(s, d); else hold(-1);
+        /* a drag: the cable follows, and jumps to the nearest socket it can go in; let go anywhere else, it's gone */
+        let from = null, was = false, moved = false;
+        const end = (plugIt) => {
+            if (!from) return;
+            const d = target; from = null;
+            if (plugIt && moved && d >= 0) plug(s, d); else if (moved || !plugIt || was) hold(-1);
+        };
+        x.addEventListener("pointerdown", (e) => { if (e.button) return; x.setPointerCapture(e.pointerId); from = [e.clientX, e.clientY]; was = held === s; moved = false; hold(s); });
+        x.addEventListener("pointermove", (e) => {
+            if (!from) return;
+            if (!e.buttons) { end(false); return; }                  /* (let go where the page couldn't see it) */
+            if (!moved && Math.hypot(e.clientX - from[0], e.clientY - from[1]) <= 8) return;
+            moved = true; dragTo = [e.clientX, e.clientY]; aim(nearest(s, e.clientX, e.clientY)); drawCables();
         });
-        x.addEventListener("pointercancel", () => { from = null; hold(-1); });
+        x.addEventListener("pointerup", () => end(true));
+        for (const t of ["pointercancel", "lostpointercapture", "contextmenu"]) x.addEventListener(t, () => end(false));
         x.addEventListener("click", (e) => { if (e.detail === 0) hold(held === s ? -1 : s); });
         draws.push(() => { const d = snd.cables[s]; x.setAttribute("aria-label", `Source ${name}` + (d >= 0 ? `, into ${DESTS[d]}` : "")); });
     });
@@ -241,20 +282,33 @@ function buildBay() {
         x.onclick = () => { const s = snd.cables.indexOf(d); if (held >= 0) { if (canPatch(held, d)) plug(held, d); } else if (s >= 0) plug(s, -1); };
         draws.push(() => { const s = snd.cables.indexOf(d); x.style.setProperty("--c", s >= 0 ? SOURCE_COLOURS[s] : "#8b9391"); x.setAttribute("aria-label", `Destination ${name}` + (s >= 0 ? `, from ${SOURCES[s]}` : "")); });
     });
+    addEventListener("blur", () => { if (dragTo) hold(-1); });
+    document.addEventListener("pointerdown", (e) => { if (held >= 0 && !e.target.closest?.(".jack")) hold(-1); });
     draws.push(drawCables);
     new ResizeObserver(drawCables).observe($("bay"));
 }
 
-/* ---- the picture of what's heard ---- */
+/* ---- the picture of what's heard: the wave, and a light behind the panel that swells with its low end ---- */
+const still = matchMedia("(prefers-reduced-motion: reduce)");
 function scope(an) {
-    const c = $("scope"), g = c.getContext("2d"), buf = new Float32Array(an.fftSize);
+    const c = $("scope"), g = c.getContext("2d"), glow = $("glow"), buf = new Float32Array(an.fftSize), W = c.width, H = c.height;
+    const span = 2600, k = 1 - Math.exp(-2 * Math.PI * 110 / an.context.sampleRate), fill = g.createLinearGradient(0, 0, 0, H);
+    for (const [at, a] of [[0, 0.75], [0.5, 0.05], [1, 0.75]]) fill.addColorStop(at, `rgba(255,120,40,${a})`);
+    let low = 0;
     (function frame() {
         if (an.context.state === "closed") return;
         an.getFloatTimeDomainData(buf);
-        let at = 0; for (let i = 1; i < 1024; i++) if (buf[i - 1] < 0 && buf[i] >= 0) { at = i; break; }
-        g.clearRect(0, 0, c.width, c.height); g.strokeStyle = "#ff8a2b"; g.lineWidth = 3; g.beginPath();
-        for (let x = 0; x < c.width; x += 2) g.lineTo(x, c.height / 2 * (1 - 0.9 * buf[at + Math.floor(x / c.width * 1024)]));
-        g.stroke(); requestAnimationFrame(frame);
+        let lp = 0, e = 0; for (let i = buf.length / 2; i < buf.length; i++) { lp += (buf[i] - lp) * k; e += lp * lp; }
+        const now = Math.min(1, 3 * Math.sqrt(2 * e / buf.length)); low += (now - low) * (now > low ? 0.6 : 0.09);   /* (up at once, down slowly) */
+        if (!still.matches) { glow.style.opacity = 0.25 + 0.75 * low; glow.style.transform = `scale(${1 + 0.035 * low})`; }
+        let at = 0; for (let i = 1; i < buf.length - span; i++) if (buf[i - 1] < 0 && buf[i] >= 0) { at = i; break; }
+        const path = new Path2D(); for (let x = 0; x <= W; x += 2) path.lineTo(x, H / 2 * (1 - 0.92 * buf[at + Math.floor(x / W * (span - 1))]));
+        const body = new Path2D(path); body.lineTo(W, H / 2); body.lineTo(0, H / 2);
+        g.clearRect(0, 0, W, H); g.lineJoin = "round";
+        g.fillStyle = fill; g.globalAlpha = 0.35 + 0.65 * low; g.fill(body); g.globalAlpha = 1;
+        g.strokeStyle = `rgba(255,138,43,${0.12 + 0.2 * low})`; g.lineWidth = 12 + 12 * low; g.stroke(path);
+        g.strokeStyle = "#ffb27a"; g.lineWidth = 3; g.stroke(path);
+        requestAnimationFrame(frame);
     })();
 }
 
