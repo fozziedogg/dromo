@@ -9,9 +9,9 @@
  * the sample rate and brought down through a 4-pole low-pass.
  *
  * The sequencer: 8 steps, a pitch and a velocity each, every step fires the envelopes (a muted
- * step, ours, doesn't). Its clock: Sync (seque's grid, as a DFAM clocked into ADV/CLOCK), Free
+ * step, ours, is out of the sequence: the loop is the others). Its clock: Sync (seque's grid, as a DFAM clocked into ADV/CLOCK), Free
  * (its own analog clock, TEMPO knob and input) or Locked (ours: TEMPO stretches the steps as Free
- * would, and the 8 fill a loop length, step 1 on the downbeat).
+ * would, and they fill a loop length, step 1 on the downbeat).
  *
  * The patch bay: 10 outputs, 17 inputs, one cable per jack, in volts as on the panel: envelopes,
  * velocity and triggers 0..5 V, the VCOs and the VCA +-5 V, pitch 1 V an octave. An input with
@@ -59,6 +59,7 @@ typedef struct {
     int   was_playing;
     int64_t last_idx;                     /* Sync / Locked: the grid's last step */
     int   offset;                         /* Sync / Locked: ADVANCE and jumps, against the grid */
+    int   lmask; int64_t lpass;           /* Locked: the steps in this pass of the loop (bits), and which pass */
     int   start, rot;                     /* the step the song starts on (the last pad tapped); as it was when the song started */
     double phase;                         /* Free: through the step */
     int64_t free_n;                       /* Free: steps since the start (a GROOVE's place) */

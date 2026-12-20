@@ -223,7 +223,7 @@ function buildSteps() {
     row("pitch", "Pitch", "pitch", "df_p", 0.5, (v) => stepText(v, snd.p), (v, dir) => snapStep(v, snd.p, dir));
     row("vel", "Velocity", "plain", "df_v", 0.8, (v) => (v <= 0.001 ? "rest" : String(Math.round(v * 100))));
     for (let s = 0; s < 8; s++) {
-        const mute = el("button", "mute", $("steps"), "Mute"); mute.setAttribute("aria-label", `Mute step ${s + 1}`);
+        const mute = el("button", "mute", $("steps"), "Mute"); mute.setAttribute("aria-label", `Mute step ${s + 1}`); mute.title = "Takes this step out of the loop";
         mute.onclick = () => { snd.mute[s] ^= 1; send("df_m" + (s + 1), String(snd.mute[s])); edited(); redraw(); };
         draws.push(() => mute.setAttribute("aria-pressed", !!snd.mute[s]));
     }

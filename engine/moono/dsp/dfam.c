@@ -205,8 +205,35 @@ static void fire(dfam_t *d) {                                    /* a step: its 
 }
 static inline int mod8(int64_t x) { int r = (int)(x % 8); return r < 0 ? r + 8 : r; }
 
-void dfam_advance(dfam_t *d, int dir) { d->step = mod8(d->step + dir); d->offset += dir; }
-void dfam_jump(dfam_t *d, int k) { if (k < 0 || k > 7) return; d->still = 0; d->offset += k - d->step; d->step = k; d->phase = 0.0; fire(d); }
+/* A muted step is out of the sequence: the loop is the others, that much shorter (a rest: velocity 0).
+ * The steps in it, as bits; every one muted: all 8, going by silent */
+static inline int in_seq(const dfam_t *d) { int m = 0; for (int k = 0; k < 8; k++) if (!d->mute[k]) m |= 1 << k; return m ? m : 255; }
+/* n steps of the sequence on from step k (back if negative); n 0: k itself, or the next one in it */
+static int walk(int mask, int k, int64_t n) {
+    if (mask == 255) return mod8(k + n);
+    const int len = __builtin_popcount((unsigned)mask), dir = n < 0 ? -1 : 1;
+    if (n == 0) { while (!(mask >> mod8(k) & 1)) k++; return mod8(k); }
+    int left = (int)((n < 0 ? -n : n) % len);
+    if (left == 0) left = len;                                      /* (a whole turn: from a muted step, still onto one in it) */
+    k = mod8(k);
+    while (left) { k = mod8(k + dir); if (mask >> k & 1) left--; }
+    return k;
+}
+
+static inline int mod_n(int64_t i, int mask) { const int n = __builtin_popcount((unsigned)mask), r = (int)(i % n); return r < 0 ? r + n : r; }
+
+void dfam_advance(dfam_t *d, int dir) { d->step = walk(in_seq(d), d->step, dir); d->offset += dir; }
+void dfam_jump(dfam_t *d, int k) {
+    if (k < 0 || k > 7) return;
+    d->still = 0;
+    const int lk = (int)(d->p[DF_CLOCK] + 0.5f) == 2, mask = lk ? (d->lmask ? d->lmask : 255) : in_seq(d);
+    if (mask != 255 && d->last_idx > INT64_MIN + 1) {               /* (steps out: the step isn't the grid's) */
+        const int seg = mod8(d->last_idx);
+        d->offset = lk ? walk(mask, k, -seg) : k - seg;
+    }
+    else d->offset += k - d->step;
+    d->step = k; d->phase = 0.0; fire(d);
+}
 
 void dfam_tap(dfam_t *d, int k) { if (k < 0 || k > 7) return; d->start = k; dfam_jump(d, k); }
 void dfam_hit(dfam_t *d) { d->still = 0; d->trig_n = (int)(TRIG_MS * 0.001f * d->sr); if (!d->mute[d->step]) hit(d); }
@@ -231,9 +258,10 @@ static double feel_late(const dfam_t *d, int64_t idx, double div, float *acc) {
  * a Free step its 16th; past FEEL_HZ steps a second it's a tone, not a rhythm: straight */
 #define FEEL_HZ 30.0f
 static double free_len(const dfam_t *d, float own, float hz) {
-    if (own > 0.001f) { const double s = 0.5 + 0.25 * own; return 2.0 * (((d->step - d->start) & 1) ? 1.0 - s : s); }   /* (long first, wherever the loop starts) */
+    const int out = in_seq(d) != 255;                                /* (steps out of the loop: long and short by the count) */
+    if (own > 0.001f) { const double s = 0.5 + 0.25 * own; return 2.0 * (((out ? d->free_n : d->step - d->start) & 1) ? 1.0 - s : s); }   /* (long first, wherever the loop starts) */
     if (hz > FEEL_HZ) return 1.0;
-    const int64_t n = d->g_on ? d->free_n : d->step;
+    const int64_t n = d->g_on || out ? d->free_n : d->step;
     return 1.0 + 4.0 * (feel_late(d, n + 1, 0.25, NULL) - feel_late(d, n, 0.25, NULL));
 }
 float dfam_note_pitch(const dfam_t *d, int note) {
@@ -255,12 +283,13 @@ void dfam_kill(dfam_t *d) { d->run = 0; d->standalone = 0; d->quiet = 1; d->stil
 void dfam_hush(dfam_t *d, int on) { if (on && !d->hush) d->quiet = 1; d->hush = on ? 1 : 0; }
 
 /* Locked: where each step ends in the loop (0..1), from the TEMPO input as each step would give it */
-static void locked_bounds(const dfam_t *d, float *end) {
+static int locked_bounds(const dfam_t *d, float *end) {          /* (how many steps share it) */
     float w[8], sum = 0.0f;
+    const int mask = d->lmask ? d->lmask : 255, len = __builtin_popcount((unsigned)mask);
     const int s = d->src[DFI_TEMPO];
     const float range = 1.0f + 9.0f * d->p[DF_RANGE];
-    for (int k = 0; k < 8; k++) {
-        const int st = mod8(k + d->rot);                           /* (the loop's k-th: from the step it started on) */
+    for (int k = 0; k < len; k++) {
+        const int st = walk(mask, walk(mask, d->rot, 0), k);       /* (the loop's k-th: from the step it started on) */
         float v = 0.0f;                                            /* what the step would send (a row's knob) */
         if (s == DFO_PITCH) v = (d->pitch[st] - 0.5f) * range;
         else if (s == DFO_VEL) v = d->vel[st] * 5.0f;
@@ -268,8 +297,9 @@ static void locked_bounds(const dfam_t *d, float *end) {
         sum += w[k];
     }
     float c = 0.0f;
-    for (int k = 0; k < 8; k++) { c += w[k] / sum; end[k] = c; }
-    end[7] = 1.0f;
+    for (int k = 0; k < len; k++) { c += w[k] / sum; end[k] = c; }
+    end[len - 1] = 1.0f;
+    return len;
 }
 
 void dfam_process(dfam_t *d, float bpm, double beat, int playing, float *out, int n) {
@@ -285,10 +315,11 @@ void dfam_process(dfam_t *d, float bpm, double beat, int playing, float *out, in
     const int8_t *src = d->src;
 
     /* the song starting: from step 1 (as every track), or the last pad tapped */
-    if (playing && !d->was_playing) { d->step = mod8(d->start - 1); d->offset = d->rot = d->start; d->last_idx = INT64_MIN; d->phase = 1.0; d->free_n = -1; flen = 1.0; d->standalone = 0; d->run = 1; d->still = 0; }   /* (and running: stopped before, it played nothing) */
+    if (playing && !d->was_playing) { d->step = mod8(d->start - 1); d->offset = d->rot = d->start; d->last_idx = d->lpass = INT64_MIN; d->phase = 1.0; d->free_n = -1; flen = 1.0; d->standalone = 0; d->run = 1; d->still = 0; }   /* (and running: stopped before, it played nothing) */
     if (!playing && d->was_playing) { d->standalone = 0; d->still = 1; }   /* (a patch that plays itself, VCO 2 > TRIGGER, stops with the song: user's presets, 2026-12-18) */
     d->was_playing = playing;
-    float bounds[8]; if (clock == 2) locked_bounds(d, bounds);
+    const int seq = in_seq(d);
+    float bounds[8]; int nb = 8; if (clock == 2) { if (!playing || !d->lmask) d->lmask = seq; nb = locked_bounds(d, bounds); }
 
     /* the block's settings */
     const float a_fast = 1.0f - expf(-1.0f / (0.0006f * sr2));
@@ -374,13 +405,13 @@ void dfam_process(dfam_t *d, float bpm, double beat, int playing, float *out, in
         /* ---- the clock */
         if (rise[DFI_RUN]) dfam_runstop(d, playing);
         if (src[DFI_ADV] >= 0) {                                    /* clocked from the patch: its own clock stops */
-            if (rise[DFI_ADV]) { d->step = mod8(d->step + 1); fire(d); }
+            if (rise[DFI_ADV]) { d->step = walk(seq, d->step, 1); fire(d); }
         } else if (d->run) {
             if (clock == 1) {                                       /* Free: the analog clock, TEMPO's CV on top */
                 if (playing || d->standalone) {
                     d->phase += free_hz * exp2f(TEMPO_OCT_V * in[DFI_TEMPO]) / d->sr / flen;
                     if (d->phase >= 1.0) {
-                        d->phase -= floor(d->phase); d->step = mod8(d->step + 1); d->free_n++;
+                        d->phase -= floor(d->phase); d->step = walk(seq, d->step, 1); d->free_n++;
                         flen = free_len(d, swing, free_hz);
                         if (swing > 0.001f || free_hz > FEEL_HZ) d->gvel = 0.0f; else feel_late(d, d->free_n, 0.25, &d->gvel);   /* (a groove's accent) */
                         fire(d);
@@ -397,12 +428,20 @@ void dfam_process(dfam_t *d, float bpm, double beat, int playing, float *out, in
                 else {                                              /* Locked: each step's share of the loop */
                     const double lb = floor(b / loop);
                     const float pos = (float)(b / loop - lb);
-                    seg = 0; while (seg < 7 && pos >= bounds[seg]) seg++;
+                    if ((int64_t)lb != d->lpass) {                  /* (a mute counts from the loop's next pass: until then it's only silent) */
+                        d->lpass = (int64_t)lb;
+                        if (d->lmask != seq) { d->lmask = seq; nb = locked_bounds(d, bounds); }
+                    }
+                    seg = 0; while (seg < nb - 1 && pos >= bounds[seg]) seg++;
                     idx = (int64_t)lb * 8 + seg;
                 }
-                if (d->last_idx == INT64_MIN + 1) { d->offset = d->step - seg; d->last_idx = idx; }   /* after RUN: carry on */
+                if (d->last_idx == INT64_MIN + 1) { d->offset = clock == 2 ? walk(d->lmask, d->step, -seg) : d->step - seg; d->last_idx = idx; }   /* after RUN: carry on */
                 else if (idx != d->last_idx) {
-                    d->last_idx = idx; d->step = mod8(seg + d->offset);
+                    if (clock == 2) d->step = walk(d->lmask, walk(d->lmask, mod8(d->offset), 0), seg);
+                    else if (seq == 255) d->step = mod8(seg + d->offset);                  /* (all of them in: where the song has it) */
+                    else if (d->last_idx == INT64_MIN) d->step = walk(seq, walk(seq, mod8(d->offset), 0), mod_n(idx, seq));
+                    else d->step = walk(seq, d->step, idx - d->last_idx);                  /* the next one in the loop */
+                    d->last_idx = idx;
                     if (clock == 0) feel_late(d, idx, div, &d->gvel); else d->gvel = 0.0f;   /* a groove's accent */
                     fire(d);
                 }
