@@ -134,7 +134,7 @@ async function setSync(on) {
         if (daw) return;
         flush(); node.port.postMessage({ play: false, bpm }); showPlaying(false);
         daw = { midi, clock: createClock(), port: null }; midi.onstatechange = () => daw && listen(); listen();
-        say(midi.inputs.size ? "Waiting for your DAW's clock." : "No MIDI ports found. Turn one on and it's picked up here.");
+        say(midi.inputs.size ? "Waiting for your DAW's clock. Not set up yet? See the foot of the page." : "No MIDI ports found. The foot of the page shows how to turn one on.");
     } else {
         for (const i of daw.midi.inputs.values()) i.onmidimessage = null;
         daw.midi.onstatechange = null; daw = null; showPlaying(false); setBpm(bpm); say("");
