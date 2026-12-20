@@ -1,4 +1,5 @@
 /* The audio thread: dromo.wasm, a block at a time. In: { wasm } once, { set: [[key, value]] }, { play, bpm },
+ * { kill } (silence now),
  * { follow: { bpm, beat, at } } (a DAW's clock: that beat is at that moment of the audio clock).
  * Out: { ready }, { error }, and { step } when the playing step changes. */
 import { nudge } from "./clock.mjs";
@@ -35,6 +36,7 @@ class Dromo extends AudioWorkletProcessor {
     message(d) {
         if (d.wasm) { this.load(d.wasm).catch((e) => this.port.postMessage({ error: String(e.message || e) })); return; }
         if (!this.x) { this.queue.push(d); return; }
+        if (d.kill) this.x.web_kill();
         for (const [k, v] of d.set || []) this.set(k, v);
         if (d.follow) { this.follow = d.follow; this.playing = 1; this.bpm = d.follow.bpm; }
         else if (d.bpm) { this.follow = null; this.playing = d.play ? 1 : 0; this.bpm = d.bpm; }

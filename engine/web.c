@@ -2,6 +2,7 @@
  * messages. This file stands in for the sequencer around it: the tempo, the beat and the spring reverb. */
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 #include "plugin_api_v1.h"
 #include "moono_spring.h"
 
@@ -34,7 +35,21 @@ int web_init(void) {
     inst = api ? api->create_instance(".", "") : 0;
     return inst != 0;
 }
-void web_set(void) { api->set_param(inst, key_buf, val_buf); }
+/* silence at once: the steps stopped, the echoes emptied. The note's last moment would slip into the emptied
+ * delay and, at full feedback, grow back: so the output stays shut while it dies, then all is emptied again (sooner if something is played) */
+#define KILL_BLOCKS 172                                  /* half a second: the engine's DC filter settles too */
+static int killing;
+static void empty(void) {
+    api->set_param(inst, "df_kill", "1");
+    msprings_init(&springs, 44100);
+    for (int i = 0; i < MSPR_TANKS; i++) spring_gain[i] = 0.0f;
+}
+void web_kill(void) { empty(); killing = KILL_BLOCKS; }
+static void reopen(void) { if (killing > 0) { killing = 0; empty(); } }
+void web_set(void) {
+    if (!strcmp(key_buf, "df_strike") || !strcmp(key_buf, "df_jump")) reopen();
+    api->set_param(inst, key_buf, val_buf);
+}
 /* the beat, for following another clock */
 double web_beat(void) { return beat; }
 void web_seek(double b) { beat = b < 0.0 ? 0.0 : b; }
@@ -49,6 +64,9 @@ static float param(const char *key) { char s[32] = "0"; api->get_param(inst, key
 
 /* one block (at most FRAMES); interleaved stereo in web_out */
 void web_render(int frames, float tempo, int playing) {
+    static int was_playing;
+    if (playing && !was_playing) reopen();
+    was_playing = playing;
     bpm = tempo;
     if (!playing) beat = -1.0; else if (beat < 0.0) beat = 0.0;
     api->render_block(inst, pcm, frames);
@@ -61,5 +79,10 @@ void web_render(int frames, float tempo, int playing) {
             const float y = out[i] + wet[i], m = fabsf(y);
             out[i] = m > 0.8f ? copysignf(0.8f + 0.19f * tanhf((m - 0.8f) / 0.19f), y) : y;
         }
+    if (killing > 0) {
+        const int first = killing == KILL_BLOCKS;           /* (the first block fades out, no click) */
+        for (int i = 0; i < 2 * frames; i++) out[i] = first ? out[i] * (1.0f - (float)(i / 2 + 1) / frames) : 0.0f;
+        if (--killing % (KILL_BLOCKS / 2) == 0) empty();    /* (halfway too: the delay's own smear rings on a little) */
+    }
     if (playing) beat += frames * (double)bpm / 60.0 / 44100.0;
 }

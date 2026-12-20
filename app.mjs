@@ -1,6 +1,6 @@
 /* The page: the steps, the panel and the patch bay, over the engine in worklet.js. The sound lives here
  * (snd) and is sent on; the audio starts with the first Play or strike, as browsers ask. */
-import { PARAMS, PRESETS, SOURCES, DESTS, preset, valueText, resetValue, isOff, isIdle, isSwitch, stepText, snapVco, snapStep, canPatch, patch, wire, stateText, encode, decode } from "./synth.mjs";
+import { PARAMS, PRESETS, SOURCES, DESTS, preset, valueText, resetValue, isOff, isIdle, isSwitch, stepText, snapVco, snapStep, tempoStep, canPatch, patch, wire, stateText, encode, decode } from "./synth.mjs";
 import { createClock } from "./clock.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -112,12 +112,12 @@ async function setSync(on) {
         for (const i of daw.midi.inputs.values()) i.onmidimessage = null;
         daw.midi.onstatechange = null; daw = null; showPlaying(false); setBpm(bpm); say("");
     }
-    $("sync").setAttribute("aria-pressed", on); $("play").disabled = $("bpm").disabled = on;
+    $("sync").setAttribute("aria-pressed", on); for (const id of ["play", "bpm", "slower", "faster"]) $(id).disabled = on;
 }
 
 /* ---- knobs, bars and switches ---- */
 /* snap: what Shift does to a pitch (note to note); without one, Shift is fine */
-function dragged(x, { get, set, reset, name, text, travel, snap }) {
+function dragged(x, { get, set, reset, name, text, travel, snap, arrow }) {
     x.tabIndex = 0; x.setAttribute("role", "slider"); x.setAttribute("aria-label", name); x.setAttribute("aria-orientation", "vertical");
     x.setAttribute("aria-valuemin", 0); x.setAttribute("aria-valuemax", 100);
     let y = 0, v = 0;
@@ -126,7 +126,8 @@ function dragged(x, { get, set, reset, name, text, travel, snap }) {
     x.addEventListener("dblclick", () => set(reset()));
     x.addEventListener("keydown", (e) => {
         const d = { ArrowUp: 0.01, ArrowRight: 0.01, ArrowDown: -0.01, ArrowLeft: -0.01, PageUp: 0.1, PageDown: -0.1 }[e.key];
-        if (d && e.shiftKey && snap) set(snap(get(), Math.sign(d))); else if (d) set(clamp(get() + d * (e.shiftKey ? 0.1 : 1))); else if (e.key === "Home") set(0); else if (e.key === "End") set(1); else if (e.key === "Delete" || e.key === "Backspace") set(reset()); else return;
+        if (d && arrow) set(arrow(get(), Math.sign(d) * (Math.abs(d) > 0.05 ? 10 : 1)));
+        else if (d && e.shiftKey && snap) set(snap(get(), Math.sign(d))); else if (d) set(clamp(get() + d * (e.shiftKey ? 0.1 : 1))); else if (e.key === "Home") set(0); else if (e.key === "End") set(1); else if (e.key === "Delete" || e.key === "Backspace") set(reset()); else return;
         e.preventDefault();
     });
     return () => { x.setAttribute("aria-valuenow", Math.round(get() * 100)); x.setAttribute("aria-valuetext", text()); };
@@ -135,11 +136,11 @@ const point = (v, r) => { const a = (135 + 270 * v) * Math.PI / 180; return `${(
 const arc = (a, b) => `M ${point(a, 23)} A 23 23 0 ${(b - a) * 270 > 180 ? 1 : 0} 1 ${point(b, 23)}`;
 function change(key, v) { snd.p[key] = v; send(...wire(key, v)); edited(); redraw(); }
 function knob(parent, key, group) {
-    const [name, kind] = PARAMS[key], x = el("div", "knob", parent);
+    const [name, kind] = PARAMS[key], x = el("div", "knob" + (/^vco[12]_freq$/.test(key) ? " notes" : ""), parent);
     el("div", "name", x, name);
     x.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 56 50" aria-hidden="true"><path d="${arc(0, 1)}" fill="none" stroke="#3b4042" stroke-width="5" stroke-linecap="round"/><path class="v" fill="none" stroke="var(--c)" stroke-width="5" stroke-linecap="round"/><circle cx="28" cy="28" r="16" fill="#2d3133"/><path class="p" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>`);
     const val = el("div", "val", x), v = x.querySelector(".v"), p = x.querySelector(".p"), text = () => valueText(key, snd.p[key], snd.p);
-    const aria = dragged(x, { name: group + " " + name, text, travel: 220, snap: /^vco[12]_freq$/.test(key) ? snapVco : undefined, get: () => snd.p[key], set: (n) => change(key, n), reset: () => resetValue(key) });
+    const aria = dragged(x, { name: group + " " + name, text, travel: 220, snap: /^vco[12]_freq$/.test(key) ? snapVco : undefined, arrow: key === "tempo" ? tempoStep : undefined, get: () => snd.p[key], set: (n) => change(key, n), reset: () => resetValue(key) });
     draws.push(() => {
         const f = snd.p[key], from = kind === "bip" ? 0.5 : 0, off = isOff(key, f);
         v.setAttribute("d", off || f === from ? "" : arc(Math.min(from, f), Math.max(from, f)));
@@ -159,10 +160,10 @@ function choice(parent, key, group) {
 const pads = [];
 function showStep(s) { pads.forEach((x, i) => x.classList.toggle("now", playing && i === s)); }
 function row(which, title, colour, key, reset, text, snap) {
-    const h = el("h2", "", $("steps"), title); h.style.setProperty("--c", `var(--${colour})`);
+    const h = el("h2", "", $("steps"), title); if (snap) el("small", "", h, "Hold Shift to move by notes"); h.style.setProperty("--c", `var(--${colour})`);
     const bars = Array.from({ length: 8 }, () => el("div", "bar" + (which === "pitch" ? " mid" : ""), $("steps")));
     bars.forEach((x, s) => {
-        const fill = el("i", "", x), read = el("div", "read", $("steps")), say = () => text(snd[which][s]); x.style.setProperty("--c", `var(--${colour})`);
+        const fill = el("i", "", x), read = el("div", "read" + (snap ? " notes" : ""), $("steps")), say = () => text(snd[which][s]); x.style.setProperty("--c", `var(--${colour})`);
         const aria = dragged(x, { name: `Step ${s + 1} ${title.toLowerCase()}`, text: say, travel: 110, snap, get: () => snd[which][s], reset: () => reset,
             set: (v) => { snd[which][s] = v; send(key + (s + 1), v.toFixed(4)); edited(); redraw(); } });
         draws.push(() => {
@@ -262,6 +263,7 @@ function fromLink() {
 
 for (const [name, colour, keys] of GROUPS) {
     const g = el("section", "group", $("panel")); g.style.setProperty("--c", `var(--${colour})`); el("h2", "", g, name);
+    if (/^VCO/.test(name)) el("small", "", g.firstChild, "Shift + Pitch moves by notes");
     const c = el("div", "controls", g);
     for (const key of keys) (isSwitch(key) ? choice : knob)(c, key, name);
 }
@@ -271,7 +273,33 @@ PRESETS.forEach((n, i) => { el("option", "", $("preset"), n).value = i; });
 { const o = el("option", "", $("preset"), "From a link"); o.value = "link"; o.hidden = true; }
 $("preset").onchange = (e) => { if (e.target.value !== "link") { edited(); use(preset(+e.target.value)); say(""); } };
 $("bpm").onchange = (e) => { setBpm(e.target.value); edited(); };
+/* the tempo a BPM at a time (Shift: ten), held: 8 a second, and never past letting go */
+const bpmBy = (by) => { if (!daw) { setBpm(Math.round(bpm) + by); edited(); } };
+let lastArrow = 0;
+$("bpm").addEventListener("keydown", (e) => {
+    const d = { ArrowUp: 1, ArrowDown: -1 }[e.key];
+    if (e.key === "Enter") e.target.blur();
+    if (!d) return;
+    e.preventDefault();
+    if (e.repeat && e.timeStamp - lastArrow < 125) return;
+    lastArrow = e.timeStamp; bpm = clamp(+e.target.value || bpm, 40, 300); bpmBy(d * (e.shiftKey ? 10 : 1));
+});
+for (const [id, d] of [["slower", -1], ["faster", 1]]) {
+    let timer = 0; const stop = () => { clearTimeout(timer); timer = 0; };
+    const go = (by, wait) => { bpmBy(by); timer = setTimeout(() => go(by, 125), wait); };
+    $(id).addEventListener("pointerdown", (e) => { if (e.button) return; stop(); $(id).setPointerCapture(e.pointerId); go(d * (e.shiftKey ? 10 : 1), 450); });
+    for (const t of ["pointerup", "pointercancel", "lostpointercapture", "contextmenu"]) $(id).addEventListener(t, stop);
+    addEventListener("blur", stop);
+    $(id).addEventListener("click", (e) => { if (e.detail === 0) bpmBy(d); });      /* (from the keyboard) */
+}
+/* Shift held: the pitches that will move by notes show it */
+const shifted = (on) => document.body.classList.toggle("shift", on);
+addEventListener("keydown", (e) => { if (e.key === "Shift") shifted(true); });
+addEventListener("keyup", (e) => { if (e.key === "Shift") shifted(false); });
+addEventListener("blur", () => shifted(false));
 $("play").onclick = () => setPlaying(!playing);
+/* stopped and silent, echoes too; with a DAW, until it next starts */
+$("kill").onclick = () => { if (!node) return; flush(); if (!daw) node.port.postMessage({ play: false, bpm }); node.port.postMessage({ kill: 1 }); showPlaying(false); };
 $("sync").onclick = () => setSync(!daw);
 $("share").onclick = async () => {
     const url = location.origin + location.pathname + "#s=" + encode(snd, bpm);

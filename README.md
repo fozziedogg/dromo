@@ -14,6 +14,7 @@ for Ableton Move. This page runs the same engine, compiled to WebAssembly.
   double-click puts it back to zero or its starting value.
 - **Patch bay:** drag from a source to a destination, or click one and then the other. Click a plugged
   destination to pull its cable.
+- **Kill**, by the volume, silences everything at once, for when a patch or the delay runs away.
 - **Copy link to this sound** puts the whole sound in a link you can send.
 
 ## Playing along with a DAW
@@ -44,5 +45,6 @@ Then open http://127.0.0.1:8000.
   effects. `engine/moono` also holds Moono, seque's other synth, which shares the plugin.
 - `node --test tests/*.test.mjs` runs the tests, every preset through the real engine included.
 
-Inspired by analog percussion synths such as Moog's DFAM. Not affiliated with or endorsed by Moog Music or
+Inspired by analog percussion synths such as Moog's DFAM, whose manual's example patches were the starting point
+for ten of the presets. Not affiliated with or endorsed by Moog Music or
 Ableton. MIT licence.

@@ -8,7 +8,10 @@ h1 { margin: 0 12px 0 0; font-size: 40px; line-height: 1; font-weight: 800; lett
 h2 { margin: 0; font-size: 15px; font-weight: 700; color: var(--c, var(--ink)); }
 button, select, input { font: inherit; color: inherit; background: transparent; border: 1.5px solid currentColor; border-radius: 6px; padding: 7px 12px; }
 button { cursor: pointer; }
-input { width: 76px; }
+.stepper { display: flex; }
+.stepper input { width: 64px; text-align: center; border-radius: 0; border-inline: 0; font-variant-numeric: tabular-nums; }
+.stepper button { width: 38px; padding-inline: 0; font-weight: 700; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.stepper button:first-child { border-radius: 6px 0 0 6px; } .stepper button:last-child { border-radius: 0 6px 6px 0; }
 select option { color: #111; background: #fff; }
 :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 header :focus-visible, footer :focus-visible { outline-color: var(--dark); }
@@ -18,12 +21,15 @@ header :focus-visible, footer :focus-visible { outline-color: var(--dark); }
 header :disabled { opacity: .55; cursor: default; }
 .field { display: flex; align-items: center; gap: 8px; }
 .code { color: inherit; }
-#status { margin: 0; min-height: 1.4em; flex: 1 1 180px; }
+#status { margin: 0; min-height: 1.4em; flex: 1 1 110px; }
 .slab { background: var(--slab); color: var(--ink); border-radius: 14px; overflow: hidden; }
 .steps { display: grid; grid-template-columns: minmax(0, 1fr) 240px; }
 #steps { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; padding: 20px; }
 .out { display: flex; flex-direction: column; border-left: 1px solid var(--line); }
-#volume { align-self: flex-end; padding: 18px 16px 0; --c: var(--ink); }
+.top { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 18px 16px 0; }
+#kill { color: var(--amp); font-weight: 700; }
+#kill:hover, #kill:active { background: var(--amp); border-color: var(--amp); color: var(--dark); }
+#volume { --c: var(--ink); }
 #scope { width: 100%; flex: 1; min-height: 0; }
 #steps h2 { grid-column: 1 / -1; margin-top: 6px; }
 .bar { position: relative; height: 84px; background: #26292b; border-radius: 4px; cursor: ns-resize; touch-action: none; overflow: hidden; }
@@ -43,6 +49,9 @@ header :disabled { opacity: .55; cursor: default; }
 .knob .name, .switch .name { font-size: 12px; color: var(--soft); white-space: nowrap; }
 .knob .val { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .knob.off .val { color: var(--soft); }
+h2 small { margin-left: 10px; font-size: 12px; font-weight: 400; color: var(--soft); }
+.shift .notes .val, .shift .notes.read { color: var(--dark); background: var(--pitch); border-radius: 4px; }
+.shift h2 small { color: var(--pitch); }
 .idle { opacity: .4; }
 .switch { width: 88px; text-align: center; }
 .switch button { width: 100%; margin-top: 14px; padding: 7px 2px; font-size: 13px; border-color: var(--c); white-space: nowrap; }
@@ -65,7 +74,7 @@ footer a { color: inherit; }
   .steps { grid-template-columns: minmax(0, 1fr); }
   #scope { display: none; }
   .out { order: -1; border: 0; }
-  #volume { padding: 10px 10px 0; }
+  .top { padding: 10px 10px 0; }
   #steps { gap: 5px; padding: 12px; }
   .jacks, #dests { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .group { padding: 12px; flex-basis: 100%; }

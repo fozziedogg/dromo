@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { nudge } from "../clock.mjs";
-import { KEYS, PARAMS, PRESETS, SOURCES, DESTS, preset, valueText, stateText, wire, encode, decode, patch, snapVco, snapStep, stepText } from "../synth.mjs";
+import { KEYS, PARAMS, PRESETS, SOURCES, DESTS, preset, valueText, stateText, wire, encode, decode, patch, tempoStep, snapVco, snapStep, stepText } from "../synth.mjs";
 
 async function engine() {
     const { instance } = await WebAssembly.instantiate(fs.readFileSync(new URL("../dromo.wasm", import.meta.url)), { wasi_snapshot_preview1: { clock_time_get: () => 0 } });
@@ -70,4 +70,18 @@ test("following a clock: the steps fall on the DAW's sixteenths, joined late and
     assert.equal(seen[0][0], 0);
     seen.slice(1).forEach(([pos, at], i) => { assert.equal(pos, (i + 1) % 8); assert.ok(Math.abs(at - (i + 1) * 0.25) < 0.015, `step ${pos} at beat ${at}`); });
     assert.ok(seen.length > 80);
+});
+test("Kill silences a runaway at once, stopped or under a running clock, and it plays again after", async () => {
+    const e = await engine(), snd = preset(PRESETS.indexOf("Snare Throw")); snd.cables = patch(snd.cables, 7, -1);
+    Object.assign(snd.p, { dly_fdbk: 1, dly_mix: 1, dly_mode: 0, spr_mix: 1, res: 1 }); snd.cables = patch(snd.cables, 5, 0);
+    for (const playing of [0, 1]) {
+        e.set("state", stateText(snd)); e.peak(0.05, 0); assert.ok(e.peak(5, 1) > 0.2);
+        e.x.web_kill(); e.peak(0.01, playing); const pk = e.peak(10, playing); assert.ok(pk < 0.001, `left: ${pk}`);
+        e.x.web_kill(); e.peak(0.02, 0); assert.ok(e.peak(1, 1) > 0.1, "plays straight after");
+        e.x.web_kill(); e.peak(0.02, 0); e.set("df_strike", "0 1"); assert.ok(e.peak(0.8, 0) > 0.1, "strikes straight after");
+    }
+});
+test("the free tempo's arrows go a BPM at a time", () => {
+    let v = 0.5; const a = +valueText("tempo", tempoStep(v, 1), {}); for (let i = 0; i < 10; i++) v = tempoStep(v, 1);
+    assert.equal(+valueText("tempo", v, {}), a + 9); assert.equal(tempoStep(1, 1), 1); assert.equal(tempoStep(0, -1), 0);
 });

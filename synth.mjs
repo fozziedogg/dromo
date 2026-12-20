@@ -21,6 +21,8 @@ export const vcoHz = (v) => 2 ** (VCO_LOW + VCO_OCTAVES * v);
 const decay = (v) => 0.0243 * 2 ** (9.9658 * v);    /* seconds to silence */
 const rangeOctaves = (v) => 1 + 9 * v;
 const freeBpm = (v) => 0.7 * 2 ** (9.9658 * v) * 15; /* the free clock, a step being a 16th */
+/* the free tempo's knob, some BPM on */
+export const tempoStep = (v, by) => clamp(Math.log2(Math.max(1, Math.round(freeBpm(v)) + by) / 15 / 0.7) / 9.9658);
 const lfoHz = (v) => 0.05 * 2 ** (9.3014 * v + (v > 0.72 ? 63.6 * (v - 0.72) ** 2 : 0));
 const LFO_DIVS = ["4 bars", "2 bars", "1 bar", "1/2", "1/4", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32"];
 const DLY_DIVS = ["1/32", "1/16T", "1/16", "1/8T", "1/16D", "1/8", "1/4T", "1/8D", "1/4", "1/2T", "1/4D", "1/2", "1/1T", "1/2D", "1 bar"];
@@ -124,7 +126,7 @@ export function patch(cables, s, d) {
     const c = cables.map((x) => (d >= 0 && x === d ? -1 : x)); c[s] = d; return c;
 }
 
-/* ---- presets: pitch in octaves from the VCO's own ---- */
+/* ---- presets: pitch in octaves from the VCO's own (knobs: the steps' bars as they are) ---- */
 const PRESET_LIST = [
     { name: "Kick", p: { volume: 0.89, drive: 0.25, vco1_freq: 0.355, vco1_eg: 0.75, vco_decay: 0.2, cutoff: 0.5, vcf_eg: 0.7, vcf_decay: 0.2, vca_decay: 0.38 },
       vel: [1, 0, 0, 0, 1, 0, 0, 0.5] },
@@ -139,6 +141,56 @@ const PRESET_LIST = [
         seq_pmod: 0, vcf_mode: 1, cutoff: 0.8, vcf_eg: 0.5, vca_decay: 0.16 }, vel: [0.8, 0.3, 0.6, 0.3, 0.8, 0.3, 1, 0.5] },
     { name: "Cowbell", p: { volume: 0.76, vco1_wave: 1, vco2_wave: 1, vco1_freq: 0.6945, vco2_freq: 0.7511, vco1_lvl: 0.7, vco2_lvl: 0.7, vco1_eg: 0.5,
         seq_pmod: 0, cutoff: 0.6, vcf_eg: 0.6, vcf_decay: 0.15, vca_decay: 0.3 }, vel: [1, 0, 0.6, 0, 0, 1, 0, 0.6] },
+    { name: "Kick and Snare", knobs: [0.5, 0.95, 0.04, 0.5, 0.5, 0.5, 0.95, 0.5],
+      p: { vco1_freq: 0.36, vco1_eg: 0.8, vco1_lvl: 0.95, vco2_freq: 0.72, vco2_eg: 0.57, vco2_wave: 0, vco2_lvl: 0.5,
+        vco_decay: 0.25, fm: 0.5, sync: 1, noise: 0.05, seq_pmod: 2, range: 1, cutoff: 0.56, vcf_eg: 1, vcf_decay: 0.3,
+        vca_decay: 0.6, volume: 0.69, tempo: 0.31 },
+      vel: [0.65, 0.5, 0.95, 0.95, 0.4, 0.6, 0.8, 0.95], cables: [[8, 6]] },
+    { name: "Rolling Toms", knobs: [0.8, 0.8, 0.65, 0.74, 0.8, 0.65, 0.8, 0.8],
+      p: { vco1_freq: 0.395, vco1_eg: 0.64, vco1_lvl: 0.95, vco2_freq: 0.066, vco2_eg: 0.57, vco2_lvl: 0.05, vco_decay: 0.31,
+        noise: 0.35, seq_pmod: 0, range: 1, cutoff: 0.4, vcf_eg: 0.8, vcf_decay: 0.5, vcf_mod: 0.2, vca_decay: 0.5,
+        volume: 0.68, div: 1, tempo: 0.24 },
+      vel: [0.95, 0.95, 0.05, 0.95, 0.95, 0.03, 0.95, 0.95], cables: [[5, 0], [8, 3]] },
+    { name: "Bending Drum", knobs: [0.65, 0.65, 0.5, 0.57, 0.57, 0.65, 0.5, 0.5],
+      p: { vco1_freq: 0.29, vco1_eg: 0.7, vco1_wave: 1, vco1_lvl: 0.95, vco2_freq: 0.76, vco2_lvl: 0.05, vco_decay: 0,
+        sync: 1, noise: 0.05, seq_pmod: 2, range: 1, cutoff: 0.3, res: 0.29, vcf_eg: 0.64, vcf_decay: 0.44, vcf_mod: 0.5,
+        vca_decay: 0.45, volume: 0.86, tempo: 0.32 },
+      vel: [0.95, 0.65, 0.65, 0.95, 0.65, 0.65, 0.95, 0.65], cables: [[5, 8]] },
+    { name: "Noise Hats", knobs: [0.34, 0.41, 0.43, 0.36, 0.42, 0.42, 0.65, 0.5],
+      p: { vco1_freq: 0.21, vco1_eg: 0.69, vco1_lvl: 0.05, vco2_freq: 0.5, vco2_wave: 0, vco2_lvl: 0.05, vco_decay: 0.5,
+        noise: 0.95, seq_pmod: 0, range: 1, cutoff: 0.6, vcf_eg: 0, vcf_decay: 0.5, vcf_mode: 1, vca_decay: 0.5,
+        volume: 0.61, tempo: 0.37 },
+      vel: [0.95, 0.5, 0.44, 0.43, 0.95, 0.5, 0.65, 0.5], cables: [[8, 3]] },
+    { name: "Loose Swing", knobs: [0.5, 0.5, 0.63, 0.63, 0.6, 0.95, 0.95, 0.5],
+      p: { vco1_freq: 0.37, vco1_eg: 0.7, vco1_lvl: 0.95, vco2_freq: 0.37, vco2_eg: 0.4, vco2_wave: 0, vco2_lvl: 0.35,
+        vco_decay: 0.3, noise: 0.35, seq_pmod: 0, range: 1, cutoff: 0.5, vcf_decay: 0.53, vca_decay: 0.7, volume: 0.72,
+        clock: 2, tempo: 0.24, loop: 2 },
+      vel: [0.95, 0.95, 0.95, 0.95, 0.95, 0.03, 0.03, 0.95], cables: [[8, 12]] },
+    { name: "Eight-Step Bass", knobs: [0.5, 0.5, 0.525, 0.5, 0.5, 0.5417, 0.5, 0.4833],
+      p: { vco1_freq: 0.37, vco1_eg: 0.5, vco1_wave: 1, vco1_lvl: 0.65, vco2_freq: 0.37, vco2_lvl: 0.65, vco_decay: 0,
+        noise: 0.05, range: 1, cutoff: 0.4, res: 0.3, vcf_decay: 0.37, vca_decay: 0.6, vca_attack: 1, volume: 0.7,
+        tempo: 0.33 },
+      vel: [0.95, 0.8, 0.95, 0.8, 0.95, 0.8, 0.95, 0.8] },
+    { name: "Chimes", knobs: [0.34, 0.58, 0.6, 0.5, 0.61, 0.5, 0.5, 0.43],
+      p: { vco1_freq: 0.75, vco1_eg: 0.5, vco1_lvl: 0.03, vco2_freq: 0.86, vco2_wave: 0, vco2_lvl: 0.8, vco_decay: 0,
+        fm: 1, noise: 0.05, seq_pmod: 0, range: 1, cutoff: 0.58, vcf_decay: 0.4, vca_decay: 0.5, volume: 0.69,
+        tempo: 0.37 },
+      vel: [0.8, 0.8, 0.8, 0.8, 0.95, 0.95, 0.8, 0.8], cables: [[8, 9]] },
+    { name: "Toy Robots", knobs: [0.2, 0.36, 0.4, 0.37, 0.45, 0.45, 0.5, 0.5],
+      p: { vco1_freq: 0.5, vco1_eg: 0.5, vco1_lvl: 0.05, vco2_freq: 0.865, vco2_lvl: 0.05, vco_decay: 0, noise: 0.05,
+        range: 1, cutoff: 0.3, res: 1, vcf_eg: 1, vcf_decay: 0, vcf_mod: 1, vca_decay: 0.5, volume: 0.42, div: 1,
+        tempo: 0.28 },
+      vel: [0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95], cables: [[5, 8]] },
+    { name: "Singing Filter", knobs: [0.39, 0.5, 0.57, 0.5, 0.45, 0.56, 0.5, 0.56],
+      p: { vco1_freq: 0, vco1_eg: 0.5, vco1_lvl: 0.05, vco2_freq: 0.725, vco2_wave: 0, vco2_lvl: 0.05, vco_decay: 0,
+        fm: 0.5, sync: 1, noise: 0.95, seq_pmod: 0, range: 1, cutoff: 0.3, res: 1, vcf_eg: 0.6, vcf_decay: 0.1,
+        vcf_mod: 1, vca_decay: 1, volume: 0.64, div: 1, tempo: 0.29 },
+      vel: [0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95], cables: [[8, 8]] },
+    { name: "Step Buzz", knobs: [0.05, 0.2, 0.5, 0.65, 0.89, 0.71, 0.45, 0.24],
+      p: { vco1_freq: 0.62, vco1_eg: 0.5, vco1_wave: 1, vco1_lvl: 0.05, vco2_freq: 0.62, vco2_lvl: 0.05, vco_decay: 0.03,
+        noise: 0.95, seq_pmod: 2, range: 1, cutoff: 1, vcf_eg: 0.5, vcf_decay: 0.01, vca_decay: 0.5, vca_attack: 1,
+        volume: 0.86, tempo: 0.29 },
+      vel: [0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95], cables: [[4, 14], [8, 4]] },
     { name: "Zap", p: { volume: 0.94, vco1_eg: 0.9, vco_decay: 0.22, res: 0.41, vcf_eg: 0.9, vcf_decay: 0.2, cutoff: 0.4 }, pitch: [0, 0, 0.5, 0, 0, 1, 0, 0.25],
       vel: [1, 0, 0.7, 0, 1, 0.5, 0, 0.8] },
     { name: "FM Clang", p: { volume: 0.66, vco1_wave: 1, vco1_freq: 0.6147, vco2_freq: 0.7797, vco1_lvl: 0.25, vco2_lvl: 0.85, fm: 0.6, vca_decay: 0.36, cutoff: 0.695,
@@ -162,7 +214,7 @@ export function preset(i) {
     for (const k of KEYS) p[k] = x.p?.[k] ?? PARAMS[k][2];
     const cables = Array(SOURCES.length).fill(-1);
     for (const [s, d] of x.cables || []) cables[s] = d;
-    return { p, pitch: Array.from({ length: 8 }, (_, s) => clamp(0.5 + (x.pitch?.[s] || 0) / rangeOctaves(p.range))),
+    return { p, pitch: x.knobs ? x.knobs.slice() : Array.from({ length: 8 }, (_, s) => clamp(0.5 + (x.pitch?.[s] || 0) / rangeOctaves(p.range))),
              vel: x.vel ? x.vel.slice() : Array(8).fill(0.8), mute: Array(8).fill(0), cables };
 }
 
