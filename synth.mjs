@@ -42,7 +42,7 @@ export const PARAMS = {
     fm: ["FM 1 to 2", "dial", 0, amount],
     sync: ["Hard sync", "enum", 0, ["Off", "On"]],
     noise: ["Noise", "dial", 0, amount],
-    seq_pmod: ["Steps tune", "enum", 1, ["Neither", "Both", "VCO 2"]],
+    seq_pmod: ["Pitch mods", "enum", 1, ["Neither", "Both", "VCO 2"]],
     range: ["Step range", "dial", 1, (v) => fix(rangeOctaves(v), 1) + " oct"],
     cutoff: ["Cutoff", "dial", 0.575, (v) => hz(23.78 * 2 ** (10 * v))],
     res: ["Resonance", "dial", 0, amount],
