@@ -20,10 +20,10 @@
   <p id="status" role="status"></p>
 </header>
 <main class="slab">
+  <div id="face"></div>
   <section class="steps" aria-label="Steps">
     <div id="steps"></div>
     <div class="out">
-      <div class="top"><button id="kill" title="Silence everything now">Kill</button><div id="volume"></div></div>
       <canvas id="scope" width="480" height="240" aria-hidden="true"></canvas>
     </div>
   </section>
@@ -38,6 +38,7 @@
 </main>
 <footer>
   <p>Drag a knob or a bar up or down. Hold Shift and the pitches move from note to note, while everything else moves finely. A step with its velocity at the bottom rests. Double-click puts it back to zero or its starting value. Space plays and stops; keys 1 to 8 strike the steps.</p>
+  <p>If you know Moog's DFAM, the two rows of knobs at the top are in its order, so its patches are easy to copy across. Step range at 10 octaves matches it too. Drive, the LFO, the delay and the spring are Dromo's own.</p>
   <p>To play along with a DAW, have it send MIDI clock to a port on this computer (on a Mac, the IAC Driver in Audio MIDI Setup), then press Sync to DAW. This works in Chrome, Edge and Firefox.</p>
   <p>Dromo is one of two synths inside <a href="https://github.com/fozziedogg/schwung-seque">seque</a>, a sequencer for Ableton Move. This page runs the same synth engine, and <a href="https://github.com/fozziedogg/dromo">all of its code</a> is yours to download and change. It is inspired by analog percussion synths such as Moog's DFAM, and isn't affiliated with or endorsed by Moog Music or Ableton.</p>
 </footer>

@@ -6,13 +6,18 @@ import { createClock } from "./clock.mjs";
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, parent, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; parent?.append(x); return x; };
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+/* the main panel, in a DFAM's order: each section's columns, then its top and bottom row: [key, whose, colour];
+ * "kill" the button, null a gap. The mixer is one column, three high */
+const FACE = [
+    ["Oscillators", "pitch", 5, [["vco_decay", "", "pitch"], ["seq_pmod", "", "pitch"], ["vco1_eg", "VCO 1", "vco1"], ["vco1_freq", "VCO 1", "vco1"], ["vco1_wave", "VCO 1", "vco1"],
+        ["fm", "", "pitch"], ["sync", "", "pitch"], ["vco2_eg", "VCO 2", "vco2"], ["vco2_freq", "VCO 2", "vco2"], ["vco2_wave", "VCO 2", "vco2"]]],
+    ["Mixer", "plain", 1, [["vco1_lvl", "VCO 1", "vco1"], ["noise", "", "plain"], ["vco2_lvl", "VCO 2", "vco2"]]],
+    ["Filter", "filter", 3, [["vcf_mode"], ["cutoff"], ["res"], ["vcf_decay"], ["vcf_eg"], ["vcf_mod"]]],
+    ["Amp", "amp", 3, [["vca_attack"], "kill", ["volume", "", "plain"], ["vca_decay"], null, ["drive"]]],
+];
+/* what the DFAM hasn't: under the steps */
 const GROUPS = [
-    ["VCO 1", "vco1", ["vco1_lvl", "vco1_freq", "vco1_eg", "vco1_wave"]],
-    ["VCO 2", "vco2", ["vco2_lvl", "vco2_freq", "vco2_eg", "vco2_wave"]],
-    ["Noise and both VCOs", "pitch", ["noise", "vco_decay", "fm", "range", "sync", "seq_pmod"]],
-    ["Filter", "filter", ["cutoff", "res", "vcf_eg", "vcf_decay", "vcf_mod", "vcf_mode"]],
-    ["Amp", "amp", ["vca_decay", "drive", "vca_attack"]],
-    ["Clock", "time", ["clock", "div", "loop", "tempo", "swing"]],
+    ["Clock and steps", "time", ["clock", "div", "loop", "tempo", "swing", "range"]],
     ["LFO", "lfo", ["lfo_rate", "lfo_amt", "lfo_wave", "lfo_sync"]],
     ["Delay", "echo", ["dly_time", "dly_fdbk", "dly_tone", "dly_space", "dly_mix", "dly_sync", "dly_mode", "dly_type", "dly_ping"]],
     ["Spring reverb", "vco1", ["spr_mix", "spr_type"]],
@@ -135,9 +140,11 @@ function dragged(x, { get, set, reset, name, text, travel, snap, arrow }) {
 const point = (v, r) => { const a = (135 + 270 * v) * Math.PI / 180; return `${(28 + r * Math.cos(a)).toFixed(2)} ${(28 + r * Math.sin(a)).toFixed(2)}`; };
 const arc = (a, b) => `M ${point(a, 23)} A 23 23 0 ${(b - a) * 270 > 180 ? 1 : 0} 1 ${point(b, 23)}`;
 function change(key, v) { snd.p[key] = v; send(...wire(key, v)); edited(); redraw(); }
+/* (a control names its VCO where the section doesn't) */
+const shownName = (name, group) => (/^VCO/.test(group) ? group + " " + name.toLowerCase() : name);
 function knob(parent, key, group) {
     const [name, kind] = PARAMS[key], x = el("div", "knob" + (/^vco[12]_freq$/.test(key) ? " notes" : ""), parent);
-    el("div", "name", x, name);
+    el("div", "name", x, shownName(name, group));
     x.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 56 50" aria-hidden="true"><path d="${arc(0, 1)}" fill="none" stroke="#3b4042" stroke-width="5" stroke-linecap="round"/><path class="v" fill="none" stroke="var(--c)" stroke-width="5" stroke-linecap="round"/><circle cx="28" cy="28" r="16" fill="#2d3133"/><path class="p" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>`);
     const val = el("div", "val", x), v = x.querySelector(".v"), p = x.querySelector(".p"), text = () => valueText(key, snd.p[key], snd.p);
     const aria = dragged(x, { name: group + " " + name, text, travel: 220, snap: /^vco[12]_freq$/.test(key) ? snapVco : undefined, arrow: key === "tempo" ? tempoStep : undefined, get: () => snd.p[key], set: (n) => change(key, n), reset: () => resetValue(key) });
@@ -150,7 +157,7 @@ function knob(parent, key, group) {
 }
 function choice(parent, key, group) {
     const [name, , , opts] = PARAMS[key], x = el("div", "switch", parent);
-    el("div", "name", x, name);
+    el("div", "name", x, shownName(name, group));
     const b = el("button", "", x);
     b.onclick = (e) => change(key, (snd.p[key] + (e.shiftKey ? opts.length - 1 : 1)) % opts.length);
     draws.push(() => { b.textContent = opts[snd.p[key]]; b.setAttribute("aria-label", `${group} ${name}: ${opts[snd.p[key]]}`); x.classList.toggle("idle", isIdle(key, snd.p)); });
@@ -261,13 +268,22 @@ function fromLink() {
     $("preset").value = "link"; $("preset").querySelector("[value=link]").hidden = false; if (!daw) setBpm(x.bpm); use(x.snd); return true;
 }
 
+for (const [title, colour, cols, items] of FACE) {
+    const g = el("section", "part", $("face")); g.style.setProperty("--c", `var(--${colour})`); g.style.setProperty("--n", cols);
+    const h = el("h2", "", g, title), c = el("div", "spots" + (cols === 1 ? " stack" : ""), g);
+    if (title === "Oscillators") el("small", "", h, "Shift + pitch moves by notes");
+    for (const x of items) {
+        if (x === "kill") { const b = el("button", "", c, "Kill"); b.id = "kill"; b.title = "Silence everything now"; continue; }
+        if (!x) { el("span", "", c); continue; }
+        const [key, who, hue] = x; (isSwitch(key) ? choice : knob)(c, key, who || title);
+        if (hue) c.lastElementChild.style.setProperty("--c", `var(--${hue})`);
+    }
+}
 for (const [name, colour, keys] of GROUPS) {
     const g = el("section", "group", $("panel")); g.style.setProperty("--c", `var(--${colour})`); el("h2", "", g, name);
-    if (/^VCO/.test(name)) el("small", "", g.firstChild, "Shift + Pitch moves by notes");
     const c = el("div", "controls", g);
     for (const key of keys) (isSwitch(key) ? choice : knob)(c, key, name);
 }
-knob($("volume"), "volume", "Output");
 buildSteps(); buildBay();
 PRESETS.forEach((n, i) => { el("option", "", $("preset"), n).value = i; });
 { const o = el("option", "", $("preset"), "From a link"); o.value = "link"; o.hidden = true; }
