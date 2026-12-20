@@ -33,6 +33,13 @@ can do this; Safari can't receive MIDI.
 
 If it sits slightly early or late, move the DAW's own clock delay for that port.
 
+## Sending the sound into a DAW
+
+In Chrome or Edge, with a virtual audio cable ([BlackHole](https://existential.audio/blackhole/) on a Mac,
+[VB-CABLE](https://vb-audio.com/Cable/) on Windows): choose it under **Output** on the page, then as the DAW's
+audio input. The foot of the page has the steps. The browser asks for the microphone only because that's how it
+lets a page list outputs; it's switched off at once and nothing is recorded.
+
 ## The code: run it, change it
 
 Download it (Code > Download ZIP) or clone it. It's a static page with nothing to install. From its folder:

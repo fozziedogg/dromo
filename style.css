@@ -13,6 +13,8 @@ button { cursor: pointer; }
 #dial { width: 46px; cursor: ns-resize; touch-action: none; border-radius: 50%; }
 #dial svg { display: block; } #dial .t { stroke: #3b4042; } #dial .v { stroke: var(--time); }
 #dial.idle { cursor: default; }
+[hidden] { display: none !important; }
+#out { max-width: 190px; }
 select option { color: #111; background: #fff; }
 :focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .play { min-width: 92px; font-weight: 700; background: var(--ink); color: var(--dark); border-color: var(--ink); }

@@ -45,6 +45,7 @@ async function boot() {
     if (!Ctx || !window.AudioWorkletNode) throw new Error("this browser can't run it. Try a current Chrome, Firefox or Safari");
     ctx = new Ctx({ sampleRate: 44100, latencyHint: "interactive" });
     const running = ctx.resume();                   /* (asked for while the click still counts) */
+    if (outId) await ctx.setSinkId(outId).catch(() => { outId = ""; $("out").value = ""; });
     const [res] = await Promise.all([fetch("dromo.wasm"), ctx.audioWorklet.addModule("worklet.js")]);
     if (!res.ok) throw new Error("the synth didn't download");
     const wasm = await res.arrayBuffer();
@@ -310,6 +311,34 @@ function scope(an) {
         g.strokeStyle = "#ffb27a"; g.lineWidth = 3; g.stroke(path);
         requestAnimationFrame(frame);
     })();
+}
+
+/* ---- where the sound goes: the browser names the outputs only once it has been allowed the microphone ---- */
+let outId = "";
+async function setOut(id) {
+    try { if (ctx) await ctx.setSinkId(id); outId = id; return true; }
+    catch { $("out").value = outId; say("That output couldn't be opened, so the sound stays where it was."); return false; }
+}
+async function listOuts() {
+    const list = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "audiooutput" && d.label && !["default", "communications"].includes(d.deviceId));
+    const sel = $("out"); sel.querySelectorAll("[data-device]").forEach((o) => o.remove());
+    for (const d of list) { const o = el("option", "", null, d.label); o.value = d.deviceId; o.dataset.device = 1; sel.lastElementChild.before(o); }
+    sel.lastElementChild.hidden = list.length > 0;
+    if (outId && !list.some((d) => d.deviceId === outId)) { if (await setOut("")) say("That output went away, so the sound is back on this computer's usual one."); }
+    sel.value = outId;
+    return list.length;
+}
+async function findOuts() {
+    say("Allow the microphone to see your outputs. Nothing is recorded.");
+    try { (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach((t) => t.stop()); }
+    catch { $("out").value = outId; say("Without that permission the browser won't list your outputs."); return; }
+    say(await listOuts() ? "Now pick an output from the list." : "The browser found no other outputs.");
+}
+if (window.AudioContext?.prototype.setSinkId && navigator.mediaDevices?.enumerateDevices) {
+    $("outfield").hidden = false;
+    $("out").onchange = async (e) => { const id = e.target.value; if (id === "?") { e.target.value = outId; await findOuts(); } else if (await setOut(id)) say(""); };
+    navigator.mediaDevices.addEventListener("devicechange", () => { if ($("out").querySelector("[data-device]")) listOuts(); });
+    listOuts();                                    /* (allowed on an earlier visit: the list is there already) */
 }
 
 /* ---- sounds and links ---- */

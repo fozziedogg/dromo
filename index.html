@@ -15,6 +15,7 @@
   <button id="sync" aria-pressed="false">Sync to DAW</button>
   <div class="field"><label for="bpm">Tempo</label><div id="dial"><svg viewBox="0 0 56 56" aria-hidden="true"><path class="t" fill="none" stroke-width="6" stroke-linecap="round"/><path class="v" fill="none" stroke-width="6" stroke-linecap="round"/><circle cx="28" cy="28" r="17" fill="url(#rim)"/><circle cx="28" cy="28" r="15" fill="url(#cap)"/><path class="p" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></div><input id="bpm" type="text" value="120" inputmode="decimal" autocomplete="off"></div>
   <label class="field">Sound <select id="preset"></select></label>
+  <label class="field" id="outfield" hidden>Output <select id="out"><option value="">This computer's usual</option><option value="?">Choose another…</option></select></label>
   <button id="share">Copy link to this sound</button>
   <a class="code" href="https://github.com/fozziedogg/dromo">Get the code</a>
   <p id="status" role="status"></p>
@@ -55,7 +56,21 @@
       <li><b>Have your DAW send its clock there.</b> In Live, open Settings (Cmd + , on a Mac, Ctrl + , on Windows) and go to Link, Tempo &amp; MIDI. Under Output Ports, turn on Sync for the IAC Driver or loopMIDI port. If the port isn't listed, restart Live. In other DAWs, look for "send MIDI clock".</li>
       <li><b>Press Sync to DAW</b> at the top of this page, allow MIDI if the browser asks, then press play in your DAW.</li>
     </ol>
-    <p>If Dromo plays slightly early or late, adjust the MIDI Clock Sync Delay for that port in Live's settings. Dromo's sound comes from the browser, not through a track in your DAW.</p>
+    <p>If Dromo plays slightly early or late, adjust the MIDI Clock Sync Delay for that port in Live's settings.</p>
+  </section>
+  <section id="route">
+    <h2>Send Dromo's sound into Live or another DAW</h2>
+    <p>Dromo plays straight from the browser. To record it or add effects in your DAW, send it through a virtual audio cable, in Chrome or Edge:</p>
+    <ol>
+      <li><b>Install a virtual audio cable</b>, if you don't have one.
+        <ul>
+          <li><b>Mac:</b> <a href="https://existential.audio/blackhole/">BlackHole 2ch</a>. If you have Pro Tools, its Pro Tools Audio Bridge works too.</li>
+          <li><b>Windows:</b> <a href="https://vb-audio.com/Cable/">VB-CABLE</a>.</li>
+        </ul></li>
+      <li><b>Choose it as Dromo's output.</b> At the top of this page, open Output and pick "Choose another…". The browser asks for the microphone, because that's the only way it lets a page list your outputs. Dromo switches it off at once and records nothing. Then pick the cable from the list.</li>
+      <li><b>Choose it as your DAW's input.</b> In Live, open Settings &gt; Audio and set Audio Input Device to the cable. Add an audio track with Audio From set to Ext. In, and set Monitor to In.</li>
+    </ol>
+    <p>You now hear Dromo only through your DAW. If it arrives late when synced, use a negative MIDI Clock Sync Delay to bring it forward.</p>
   </section>
   <p>Dromo is one of two synths inside <a href="https://github.com/fozziedogg/schwung-seque">seque</a>, a sequencer for Ableton Move. This page runs the same synth engine, and <a href="https://github.com/fozziedogg/dromo">all of its code</a> is yours to download and change. It is inspired by analog percussion synths such as Moog's DFAM, and isn't affiliated with or endorsed by Moog Music or Ableton.</p>
 </footer>
