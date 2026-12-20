@@ -99,7 +99,9 @@ async function setPlaying(on) {
 async function strike(s) {
     if (!(await ready())) return;
     flush();
-    node.port.postMessage({ set: [playing ? ["df_jump", String(s)] : ["df_strike", s + " " + (snd.vel[s] || 0.8)], ["df_v" + (s + 1), String(snd.vel[s])]] });
+    if (playing) { node.port.postMessage({ set: [["df_jump", String(s)]] }); return; }
+    const v = "df_v" + (s + 1), m = "df_m" + (s + 1);             /* (a rest or a muted step is heard too, and stays one) */
+    node.port.postMessage({ set: [[m, "0"], ["df_strike", s + " " + (snd.vel[s] || 0.8)], [v, String(snd.vel[s])], [m, String(snd.mute[s])]] });
 }
 
 /* ---- a DAW's MIDI clock: it starts, stops and sets the tempo ---- */
@@ -221,8 +223,11 @@ function row(which, title, colour, key, reset, text, snap) {
 function buildSteps() {
     for (let s = 0; s < 8; s++) {
         const pad = el("button", "pad", $("steps"), s + 1); pads.push(pad); pad.setAttribute("aria-label", `Strike step ${s + 1}`);
-        pad.addEventListener("pointerdown", (e) => { if (e.button === 0) strike(s); });
-        pad.addEventListener("click", (e) => { if (e.detail === 0) strike(s); });   /* (from the keyboard) */
+        /* struck as it's touched; but a finger can only start the audio by letting go, so then at the click (the keyboard's too) */
+        let struck = false;
+        pad.addEventListener("pointerdown", (e) => { struck = e.button === 0 && (e.pointerType !== "touch" || ctx?.state === "running"); if (struck) strike(s); });
+        pad.addEventListener("pointercancel", () => { struck = false; });
+        pad.addEventListener("click", () => { if (!struck) strike(s); struck = false; });
     }
     row("pitch", "Pitch", "pitch", "df_p", 0.5, (v) => stepText(v, snd.p), (v, dir) => snapStep(v, snd.p, dir));
     row("vel", "Velocity", "plain", "df_v", 0.8, (v) => (v <= 0.001 ? "rest" : String(Math.round(v * 100))));

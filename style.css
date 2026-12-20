@@ -15,9 +15,12 @@ button { cursor: pointer; }
 #dial.idle { cursor: default; }
 [hidden] { display: none !important; }
 #out { max-width: 150px; }
-.bar, .jack, #dial { user-select: none; -webkit-user-select: none; }
+/* no double-tap zoom (two fingers still zoom), and no text picked up while playing, but for the reading at the foot */
+:where(body, body *) { touch-action: manipulation; }
+body { user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+footer, input { user-select: text; -webkit-user-select: text; }
 /* a finger on one of these moves it; anywhere else, it scrolls the page */
-#dial, .bar, .knob svg, .jack b { touch-action: none; }
+#dial, .bar, .knob svg, .jack b, #dial *, .bar *, .knob svg * { touch-action: none; }
 .jack b { position: relative; } .jack b::after { content: ""; position: absolute; inset: -11px; }
 #jump { display: none; }
 .touch { display: none; }
