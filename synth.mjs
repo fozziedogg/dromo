@@ -206,6 +206,10 @@ const PRESET_LIST = [
     { name: "Random", p: { volume: 1, drive: 0.1, vco1_freq: 0.5, vco1_eg: 0.5, seq_pmod: 2, fm: 0.35, vco2_freq: 0.62, vco2_lvl: 0.4, vco1_lvl: 0.6, cutoff: 0.5, res: 0.45,
         vcf_decay: 0.15, vca_decay: 0.3, lfo_wave: 3, lfo_sync: 1, lfo_rate: 0.77, lfo_amt: 0.6, dly_sync: 1, dly_time: 0.5, dly_fdbk: 0.35, dly_mix: 0.25, dly_type: 0, dly_ping: 1 },
       vel: [1, 0.4, 0.7, 0.5, 0.9, 0.4, 0.8, 0.6], cables: [[9, 9]] },
+    /* the steps so fast that they're a tone: their small differences are its flutter */
+    { name: "Drone", p: { volume: 0.89, drive: 0.25, clock: 1, tempo: 1, vco1_freq: 0.3509, vco1_eg: 0.5832, vco2_freq: 0.6021, vco2_eg: 0.5031, vco2_wave: 0, vco2_lvl: 0.2952,
+        vco_decay: 0, cutoff: 0.5, vcf_decay: 0.2, vca_decay: 0.38, dly_mix: 0.5455, spr_mix: 0.6089 },
+      knobs: [0.5, 0.5, 0.5, 0.5455, 0.4784, 0.5, 0.5, 0.5], vel: [0.6755, 0.2161, 0.5762, 0.6232, 0.5484, 0.5921, 0.5917, 0.5] },
     { name: "Plain" },
 ];
 export const PRESETS = PRESET_LIST.map((x) => x.name);
