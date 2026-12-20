@@ -410,10 +410,12 @@ $("share").onclick = async () => {
     try { await navigator.clipboard.writeText(url); say("Link copied."); } catch { say("The link is in the address bar."); }
 };
 addEventListener("keydown", (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || /^(INPUT|SELECT)$/.test(e.target.tagName)) return;
-    if (e.code === "Space") { e.preventDefault(); if (e.target.tagName !== "BUTTON" || e.target.id === "play") setPlaying(!playing); else e.target.click(); }
+    if (e.metaKey || e.ctrlKey || e.altKey || e.target.tagName === "INPUT") return;
+    /* Space plays and stops whatever was clicked last, a menu or a button too (Enter presses those) */
+    if (e.code === "Space") { e.preventDefault(); if (!e.repeat) setPlaying(!playing); return; }
+    if (e.repeat) return;
     else if (e.key === "Escape") hold(-1);
-    else if (/^[1-8]$/.test(e.key)) strike(+e.key - 1);
+    else if (/^[1-8]$/.test(e.key)) { e.preventDefault(); strike(+e.key - 1); }
 });
 addEventListener("keyup", (e) => { if (e.code === "Space" && e.target.tagName === "BUTTON") e.preventDefault(); });
 addEventListener("hashchange", fromLink);
