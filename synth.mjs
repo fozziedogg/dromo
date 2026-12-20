@@ -80,6 +80,8 @@ export function valueText(key, v, p) {
     const t = PARAMS[key][3];
     return Array.isArray(t) ? t[clamp(Math.round(v), 0, t.length - 1)] : t(v, p);
 }
+/* where a double-click puts a knob: a two-way one at zero, the rest as they start */
+export const resetValue = (key) => (PARAMS[key][1] === "bip" ? 0.5 : PARAMS[key][2]);
 /* nothing comes through: a level at 0, an envelope amount in the middle */
 export function isOff(key, v) {
     if (["fm", "noise", "vco1_lvl", "vco2_lvl", "vcf_mod", "res", "volume", "lfo_amt", "drive", "dly_mix", "dly_fdbk", "spr_mix", "swing"].includes(key)) return v <= 0.001;
@@ -93,6 +95,22 @@ export function stepText(x, p) {
     if (p.seq_pmod === 0) return (oct >= 0 ? "+" : "") + fix(oct * 12, 0);
     const h = vcoHz(p.seq_pmod === 2 ? p.vco2_freq : p.vco1_freq) * 2 ** oct;
     return noteOf(h) || (h >= 1000 ? fix(h / 1000, 1) + "k" : String(Math.round(h)));
+}
+
+/* ---- on a note: a VCO's knob, or a step's. dir 0 the nearest, 1 / -1 the next one that way ---- */
+function onNote(semis, dir, lo, hi) {
+    const n = dir > 0 ? Math.floor(semis + 0.01) + 1 : dir < 0 ? Math.ceil(semis - 0.01) - 1 : Math.round(semis);
+    return clamp(n, Math.ceil(lo - 1e-6), Math.floor(hi + 1e-6));
+}
+const A4 = Math.log2(440);
+export function snapVco(v, dir = 0) {
+    const at = (x) => (VCO_LOW + VCO_OCTAVES * x - A4) * 12;
+    return (onNote(at(v), dir, at(0), at(1)) / 12 + A4 - VCO_LOW) / VCO_OCTAVES;
+}
+export function snapStep(x, p, dir = 0) {              /* (the steps tuning neither VCO: whole semitones) */
+    const base = p.seq_pmod === 0 ? 0 : VCO_LOW + VCO_OCTAVES * (p.seq_pmod === 2 ? p.vco2_freq : p.vco1_freq) - A4, oct = rangeOctaves(p.range);
+    const at = (y) => (base + (y - 0.5) * oct) * 12;
+    return (onNote(at(x), dir, at(0), at(1)) / 12 - base) / oct + 0.5;
 }
 
 /* ---- the patch bay: in the engine's order ---- */

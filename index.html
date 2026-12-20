@@ -12,15 +12,20 @@
 <header>
   <h1>Dromo</h1>
   <button id="play" class="play" aria-pressed="false">Play</button>
+  <button id="sync" aria-pressed="false">Sync to DAW</button>
   <label class="field">Tempo <input id="bpm" type="number" min="40" max="300" value="120" inputmode="numeric"></label>
   <label class="field">Sound <select id="preset"></select></label>
   <button id="share">Copy link to this sound</button>
+  <a class="code" href="https://github.com/fozziedogg/dromo">Get the code</a>
   <p id="status" role="status"></p>
 </header>
 <main class="slab">
   <section class="steps" aria-label="Steps">
     <div id="steps"></div>
-    <canvas id="scope" width="480" height="240" aria-hidden="true"></canvas>
+    <div class="out">
+      <div id="volume"></div>
+      <canvas id="scope" width="480" height="240" aria-hidden="true"></canvas>
+    </div>
   </section>
   <div id="panel"></div>
   <section id="bay" aria-label="Patch bay">
@@ -32,8 +37,9 @@
   </section>
 </main>
 <footer>
-  <p>In the steps, yellow bars tune and white bars set how hard each one hits; at the bottom, it rests. Drag a knob up or down, with Shift for fine moves. Double-click puts it back. Space plays and stops; keys 1 to 8 strike the steps.</p>
-  <p>Dromo is one of two synths inside <a href="https://github.com/fozziedogg/schwung-seque">seque</a>, a sequencer for Ableton Move. This page runs the same synth engine. It is inspired by analog percussion synths such as Moog's DFAM, and isn't affiliated with or endorsed by Moog Music or Ableton.</p>
+  <p>Drag a knob or a bar up or down. Shift moves pitches from note to note, and everything else finely. A step with its velocity at the bottom rests. Double-click puts it back to zero or its starting value. Space plays and stops; keys 1 to 8 strike the steps.</p>
+  <p>To play along with a DAW, have it send MIDI clock to a port on this computer (on a Mac, the IAC Driver in Audio MIDI Setup), then press Sync to DAW. This works in Chrome, Edge and Firefox.</p>
+  <p>Dromo is one of two synths inside <a href="https://github.com/fozziedogg/schwung-seque">seque</a>, a sequencer for Ableton Move. This page runs the same synth engine, and <a href="https://github.com/fozziedogg/dromo">all of its code</a> is yours to download and change. It is inspired by analog percussion synths such as Moog's DFAM, and isn't affiliated with or endorsed by Moog Music or Ableton.</p>
 </footer>
 <script type="module" src="app.mjs"></script>
 </body>

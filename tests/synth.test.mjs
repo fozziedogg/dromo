@@ -2,7 +2,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { KEYS, PARAMS, PRESETS, SOURCES, DESTS, preset, valueText, stateText, wire, encode, decode, patch } from "../synth.mjs";
+import { nudge } from "../clock.mjs";
+import { KEYS, PARAMS, PRESETS, SOURCES, DESTS, preset, valueText, stateText, wire, encode, decode, patch, snapVco, snapStep, stepText } from "../synth.mjs";
 
 async function engine() {
     const { instance } = await WebAssembly.instantiate(fs.readFileSync(new URL("../dromo.wasm", import.meta.url)), { wasi_snapshot_preview1: { clock_time_get: () => 0 } });
@@ -11,6 +12,7 @@ async function engine() {
     return {
         set(k, v) { put(x.web_key(), k); put(x.web_val(), v); x.web_set(); },
         get(k) { put(x.web_key(), k); const n = x.web_get(); return Buffer.from(new Uint8Array(x.memory.buffer, x.web_got(), n)).toString(); },
+        x,
         peak(seconds, playing) { let pk = 0; for (let i = 0; i < seconds * 44100 / 128; i++) { x.web_render(128, 120, playing); for (const v of new Float32Array(x.memory.buffer, x.web_out(), 256)) { assert.ok(Number.isFinite(v)); pk = Math.max(pk, Math.abs(v)); } } return pk; },
     };
 }
@@ -50,3 +52,22 @@ test("the patch bay: one cable a destination, none where it's already wired", ()
     assert.equal(c[9], -1); assert.equal(c[5], 8); assert.deepEqual(patch(c, 6, 0), c); assert.equal(patch(c, 5, -1)[5], -1); assert.equal(DESTS.length, 17);
 });
 test("the presets' text has no blanks", () => { PRESETS.forEach((_, i) => { const { p } = preset(i); for (const k of KEYS) assert.ok(!/undefined|NaN/.test(valueText(k, p[k], p)), k); }); });
+test("Shift lands pitches on notes, one at a time, and stays on one at the ends", () => {
+    const { p } = preset(0), note = (v) => valueText("vco1_freq", v, p), isNote = /^[A-G]#?-?\d+$/;
+    let v = snapVco(p.vco1_freq); for (let i = 0; i < 12; i++) v = snapVco(v, 1);
+    assert.equal(parseInt(note(v).match(/-?\d+$/)[0]), parseInt(note(snapVco(p.vco1_freq)).match(/-?\d+$/)[0]) + 1);
+    for (const x of [0, 0.3, 1]) for (const d of [-1, 0, 1]) { const y = snapVco(x, d); assert.ok(y >= 0 && y <= 1 && isNote.test(note(y)), note(y)); const z = snapStep(x, p, d); assert.ok(z >= 0 && z <= 1 && isNote.test(stepText(z, p))); }
+    const q = { ...p, seq_pmod: 0 }; assert.equal(stepText(snapStep(0.5, q, 1), q), "+1");
+});
+test("following a clock: the steps fall on the DAW's sixteenths, joined late and drifting", async () => {
+    const e = await engine(), block = 128 / 44100, beats = block * 120 / 60; e.set("state", stateText(preset(0)));
+    let daw = 0.06, seen = [], last = -1; e.x.web_seek(daw);
+    for (let i = 0; i < 4000; i++) {
+        const have = e.x.web_beat(), move = have < 0 ? null : nudge(daw - have, beats);
+        e.x.web_seek(move === null ? daw : have + move); e.x.web_render(128, 120, 1);
+        daw += beats * 1.0005; const pos = +e.get("df_pos"); if (pos !== last) { seen.push([pos, daw]); last = pos; }
+    }
+    assert.equal(seen[0][0], 0);
+    seen.slice(1).forEach(([pos, at], i) => { assert.equal(pos, (i + 1) % 8); assert.ok(Math.abs(at - (i + 1) * 0.25) < 0.015, `step ${pos} at beat ${at}`); });
+    assert.ok(seen.length > 80);
+});

@@ -1,5 +1,8 @@
-/* The audio thread: dromo.wasm, a block at a time. In: { wasm } once, { set: [[key, value]] }, { play, bpm }.
+/* The audio thread: dromo.wasm, a block at a time. In: { wasm } once, { set: [[key, value]] }, { play, bpm },
+ * { follow: { bpm, beat, at } } (a DAW's clock: that beat is at that moment of the audio clock).
  * Out: { ready }, { error }, and { step } when the playing step changes. */
+import { nudge } from "./clock.mjs";
+
 class Dromo extends AudioWorkletProcessor {
     constructor() {
         super();
@@ -33,11 +36,17 @@ class Dromo extends AudioWorkletProcessor {
         if (d.wasm) { this.load(d.wasm).catch((e) => this.port.postMessage({ error: String(e.message || e) })); return; }
         if (!this.x) { this.queue.push(d); return; }
         for (const [k, v] of d.set || []) this.set(k, v);
-        if (d.bpm) { this.playing = d.play ? 1 : 0; this.bpm = d.bpm; }
+        if (d.follow) { this.follow = d.follow; this.playing = 1; this.bpm = d.follow.bpm; }
+        else if (d.bpm) { this.follow = null; this.playing = d.play ? 1 : 0; this.bpm = d.bpm; }
     }
     process(_in, [out]) {
         if (!this.ready) return true;
         const n = out[0].length;
+        if (this.follow) {
+            const { bpm, beat, at } = this.follow, want = beat + (currentTime - at) * bpm / 60, have = this.x.web_beat();
+            const move = have < 0 ? null : nudge(want - have, n / sampleRate * bpm / 60);
+            this.x.web_seek(move === null ? want : have + move);
+        }
         this.x.web_render(n, this.bpm, this.playing);
         const b = new Float32Array(this.x.memory.buffer, this.x.web_out(), 2 * n);
         for (let i = 0; i < n; i++) { out[0][i] = b[2 * i]; if (out[1]) out[1][i] = b[2 * i + 1]; }

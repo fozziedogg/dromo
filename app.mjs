@@ -1,6 +1,7 @@
 /* The page: the steps, the panel and the patch bay, over the engine in worklet.js. The sound lives here
  * (snd) and is sent on; the audio starts with the first Play or strike, as browsers ask. */
-import { PARAMS, PRESETS, SOURCES, DESTS, preset, valueText, isOff, isIdle, isSwitch, stepText, canPatch, patch, wire, stateText, encode, decode } from "./synth.mjs";
+import { PARAMS, PRESETS, SOURCES, DESTS, preset, valueText, resetValue, isOff, isIdle, isSwitch, stepText, snapVco, snapStep, canPatch, patch, wire, stateText, encode, decode } from "./synth.mjs";
+import { createClock } from "./clock.mjs";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, parent, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; parent?.append(x); return x; };
@@ -10,7 +11,7 @@ const GROUPS = [
     ["VCO 2", "vco2", ["vco2_lvl", "vco2_freq", "vco2_eg", "vco2_wave"]],
     ["Noise and both VCOs", "pitch", ["noise", "vco_decay", "fm", "range", "sync", "seq_pmod"]],
     ["Filter", "filter", ["cutoff", "res", "vcf_eg", "vcf_decay", "vcf_mod", "vcf_mode"]],
-    ["Amp", "amp", ["vca_decay", "drive", "volume", "vca_attack"]],
+    ["Amp", "amp", ["vca_decay", "drive", "vca_attack"]],
     ["Clock", "time", ["clock", "div", "loop", "tempo", "swing"]],
     ["LFO", "lfo", ["lfo_rate", "lfo_amt", "lfo_wave", "lfo_sync"]],
     ["Delay", "echo", ["dly_time", "dly_fdbk", "dly_tone", "dly_space", "dly_mix", "dly_sync", "dly_mode", "dly_type", "dly_ping"]],
@@ -31,7 +32,7 @@ function send(k, v) {
     pending.set(k, v);
 }
 function flush() { if (pending.size) { node.port.postMessage({ set: [...pending] }); pending.clear(); } }
-const sendTransport = () => node?.port.postMessage({ play: playing, bpm });
+const sendTransport = () => { if (!daw) node?.port.postMessage({ play: playing, bpm }); };
 function sendSound() { pending.clear(); node?.port.postMessage({ set: [["state", stateText(snd)]] }); }
 async function boot() {
     const Ctx = window.AudioContext;
@@ -57,6 +58,7 @@ async function ready() {
     catch (e) { starting = null; ctx?.close(); ctx = node = null; say("Couldn't start: " + e.message + "."); return false; }
 }
 async function setPlaying(on) {
+    if (daw) { say("Your DAW starts and stops it. Press Sync to DAW again to let go."); return; }
     playing = on;
     $("play").textContent = on ? "Stop" : "Play"; $("play").setAttribute("aria-pressed", on);
     if (on && !(await ready())) { playing = false; $("play").textContent = "Play"; $("play").setAttribute("aria-pressed", false); return; }
@@ -71,17 +73,60 @@ async function strike(s) {
     node.port.postMessage({ set: [playing ? ["df_jump", String(s)] : ["df_strike", s + " " + (snd.vel[s] || 0.8)], ["df_v" + (s + 1), String(snd.vel[s])]] });
 }
 
+/* ---- a DAW's MIDI clock: it starts, stops and sets the tempo ---- */
+let daw = null;                                     /* { clock, port: the input the clock comes from, midi } */
+function showPlaying(on) { playing = on; $("play").textContent = on ? "Stop" : "Play"; $("play").setAttribute("aria-pressed", on); if (!on) showStep(-1); }
+/* the audio clock's moment that is heard at a time of the page's */
+function heardAt(ms) {
+    const t = ctx.getOutputTimestamp?.();
+    return t?.performanceTime ? t.contextTime + (ms - t.performanceTime) / 1000 : ctx.currentTime - (ctx.outputLatency || 0) + (ms - performance.now()) / 1000;
+}
+function onMidi(e) {
+    const [b, lo, hi] = e.data, { clock } = daw || {};
+    if (!clock || !(b === 0xf2 || b >= 0xf8)) return;
+    if (daw.port && daw.port !== e.target) return;      /* (the first port to send a clock has it) */
+    if (b === 0xf8) {
+        daw.port = e.target;
+        const was = clock.bpm, at = clock.tick(e.timeStamp);
+        if (clock.bpm && clock.bpm !== was) { bpm = clamp(clock.bpm, 20, 400); $("bpm").value = bpm; say("Following your DAW."); }
+        if (at) node.port.postMessage({ follow: { bpm: at.bpm, beat: at.beat, at: heardAt(at.time) } });
+    }
+    else if (b === 0xfa || b === 0xfb) {
+        if (b === 0xfa) clock.start(); else clock.resume();
+        daw.port = e.target; node.port.postMessage({ set: [["df_start", "0"]] }); showPlaying(true);
+    }
+    else if (b === 0xfc) { clock.stop(); node.port.postMessage({ play: false, bpm }); showPlaying(false); }
+    else if (b === 0xf2) clock.seek(lo + hi * 128);
+}
+function listen() { for (const i of daw.midi.inputs.values()) i.onmidimessage = onMidi; if (daw.port?.state === "disconnected") { daw.port = null; node.port.postMessage({ play: false, bpm }); showPlaying(false); say("The MIDI port went away."); } }
+async function setSync(on) {
+    if (on && !navigator.requestMIDIAccess) { say("This browser can't receive MIDI. Chrome, Edge and Firefox can."); return; }
+    if (on) {
+        if (!(await ready())) return;
+        let midi; try { midi = await navigator.requestMIDIAccess(); } catch { say("The browser didn't allow MIDI, so it can't hear your DAW."); return; }
+        if (daw) return;
+        flush(); node.port.postMessage({ play: false, bpm }); showPlaying(false);
+        daw = { midi, clock: createClock(), port: null }; midi.onstatechange = () => daw && listen(); listen();
+        say(midi.inputs.size ? "Waiting for your DAW's clock." : "No MIDI ports found. Turn one on and it's picked up here.");
+    } else {
+        for (const i of daw.midi.inputs.values()) i.onmidimessage = null;
+        daw.midi.onstatechange = null; daw = null; showPlaying(false); setBpm(bpm); say("");
+    }
+    $("sync").setAttribute("aria-pressed", on); $("play").disabled = $("bpm").disabled = on;
+}
+
 /* ---- knobs, bars and switches ---- */
-function dragged(x, { get, set, reset, name, text, travel }) {
+/* snap: what Shift does to a pitch (note to note); without one, Shift is fine */
+function dragged(x, { get, set, reset, name, text, travel, snap }) {
     x.tabIndex = 0; x.setAttribute("role", "slider"); x.setAttribute("aria-label", name); x.setAttribute("aria-orientation", "vertical");
     x.setAttribute("aria-valuemin", 0); x.setAttribute("aria-valuemax", 100);
-    let y = 0;
-    x.addEventListener("pointerdown", (e) => { x.setPointerCapture(e.pointerId); y = e.clientY; });
-    x.addEventListener("pointermove", (e) => { if (!x.hasPointerCapture(e.pointerId)) return; const d = (y - e.clientY) / (travel * (e.shiftKey ? 8 : 1)); y = e.clientY; if (d) set(clamp(get() + d)); });
+    let y = 0, v = 0;
+    x.addEventListener("pointerdown", (e) => { x.setPointerCapture(e.pointerId); y = e.clientY; v = get(); });
+    x.addEventListener("pointermove", (e) => { if (!x.hasPointerCapture(e.pointerId)) return; const d = (y - e.clientY) / (travel * (!e.shiftKey ? 1 : snap ? 4 : 8)); y = e.clientY; if (!d) return; v = clamp(v + d); set(e.shiftKey && snap ? snap(v) : v); });
     x.addEventListener("dblclick", () => set(reset()));
     x.addEventListener("keydown", (e) => {
         const d = { ArrowUp: 0.01, ArrowRight: 0.01, ArrowDown: -0.01, ArrowLeft: -0.01, PageUp: 0.1, PageDown: -0.1 }[e.key];
-        if (d) set(clamp(get() + d * (e.shiftKey ? 0.1 : 1))); else if (e.key === "Home") set(0); else if (e.key === "End") set(1); else if (e.key === "Delete" || e.key === "Backspace") set(reset()); else return;
+        if (d && e.shiftKey && snap) set(snap(get(), Math.sign(d))); else if (d) set(clamp(get() + d * (e.shiftKey ? 0.1 : 1))); else if (e.key === "Home") set(0); else if (e.key === "End") set(1); else if (e.key === "Delete" || e.key === "Backspace") set(reset()); else return;
         e.preventDefault();
     });
     return () => { x.setAttribute("aria-valuenow", Math.round(get() * 100)); x.setAttribute("aria-valuetext", text()); };
@@ -94,7 +139,7 @@ function knob(parent, key, group) {
     el("div", "name", x, name);
     x.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 56 50" aria-hidden="true"><path d="${arc(0, 1)}" fill="none" stroke="#3b4042" stroke-width="5" stroke-linecap="round"/><path class="v" fill="none" stroke="var(--c)" stroke-width="5" stroke-linecap="round"/><circle cx="28" cy="28" r="16" fill="#2d3133"/><path class="p" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>`);
     const val = el("div", "val", x), v = x.querySelector(".v"), p = x.querySelector(".p"), text = () => valueText(key, snd.p[key], snd.p);
-    const aria = dragged(x, { name: group + " " + name, text, travel: 220, get: () => snd.p[key], set: (n) => change(key, n), reset: () => PARAMS[key][2] });
+    const aria = dragged(x, { name: group + " " + name, text, travel: 220, snap: /^vco[12]_freq$/.test(key) ? snapVco : undefined, get: () => snd.p[key], set: (n) => change(key, n), reset: () => resetValue(key) });
     draws.push(() => {
         const f = snd.p[key], from = kind === "bip" ? 0.5 : 0, off = isOff(key, f);
         v.setAttribute("d", off || f === from ? "" : arc(Math.min(from, f), Math.max(from, f)));
@@ -110,32 +155,36 @@ function choice(parent, key, group) {
     draws.push(() => { b.textContent = opts[snd.p[key]]; b.setAttribute("aria-label", `${group} ${name}: ${opts[snd.p[key]]}`); x.classList.toggle("idle", isIdle(key, snd.p)); });
 }
 
-/* ---- the steps ---- */
-const stepEls = [];
-function showStep(s) { stepEls.forEach((x, i) => x.classList.toggle("now", playing && i === s)); }
-function bar(parent, s, row, key, name, colour, text) {
-    const x = el("div", "bar" + (row === "pitch" ? " mid" : ""), parent), fill = el("i", "", x); x.style.setProperty("--c", `var(--${colour})`);
-    const aria = dragged(x, { name: `Step ${s + 1} ${name}`, text, travel: 130, get: () => snd[row][s], reset: () => (row === "pitch" ? 0.5 : 0.8),
-        set: (v) => { snd[row][s] = v; send(key + (s + 1), v.toFixed(4)); edited(); redraw(); } });
-    draws.push(() => {
-        const v = snd[row][s];
-        if (row === "pitch") { fill.style.bottom = `calc(${Math.min(v, 0.5) * 100}% - 1px)`; fill.style.height = `calc(${Math.abs(v - 0.5) * 100}% + 3px)`; }
-        else { fill.style.bottom = 0; fill.style.height = v * 100 + "%"; }
-        aria();
+/* ---- the steps: the pads, then a row for pitch and a row for velocity ---- */
+const pads = [];
+function showStep(s) { pads.forEach((x, i) => x.classList.toggle("now", playing && i === s)); }
+function row(which, title, colour, key, reset, text, snap) {
+    const h = el("h2", "", $("steps"), title); h.style.setProperty("--c", `var(--${colour})`);
+    const bars = Array.from({ length: 8 }, () => el("div", "bar" + (which === "pitch" ? " mid" : ""), $("steps")));
+    bars.forEach((x, s) => {
+        const fill = el("i", "", x), read = el("div", "read", $("steps")), say = () => text(snd[which][s]); x.style.setProperty("--c", `var(--${colour})`);
+        const aria = dragged(x, { name: `Step ${s + 1} ${title.toLowerCase()}`, text: say, travel: 110, snap, get: () => snd[which][s], reset: () => reset,
+            set: (v) => { snd[which][s] = v; send(key + (s + 1), v.toFixed(4)); edited(); redraw(); } });
+        draws.push(() => {
+            const v = snd[which][s];
+            if (which === "pitch") { fill.style.bottom = `calc(${Math.min(v, 0.5) * 100}% - 1px)`; fill.style.height = `calc(${Math.abs(v - 0.5) * 100}% + 3px)`; }
+            else { fill.style.bottom = 0; fill.style.height = v * 100 + "%"; }
+            read.textContent = say(); for (const y of [x, read]) y.classList.toggle("muted", !!snd.mute[s]); aria();
+        });
     });
 }
 function buildSteps() {
     for (let s = 0; s < 8; s++) {
-        const x = el("div", "step", $("steps")); stepEls.push(x);
-        const pad = el("button", "pad", x, s + 1); pad.setAttribute("aria-label", `Strike step ${s + 1}`);
+        const pad = el("button", "pad", $("steps"), s + 1); pads.push(pad); pad.setAttribute("aria-label", `Strike step ${s + 1}`);
         pad.addEventListener("pointerdown", (e) => { if (e.button === 0) strike(s); });
         pad.addEventListener("click", (e) => { if (e.detail === 0) strike(s); });   /* (from the keyboard) */
-        const bars = el("div", "bars", x), pitch = () => stepText(snd.pitch[s], snd.p), vel = () => (snd.vel[s] <= 0.001 ? "rest" : String(Math.round(snd.vel[s] * 100)));
-        bar(bars, s, "pitch", "df_p", "pitch", "pitch", pitch); bar(bars, s, "vel", "df_v", "velocity", "plain", vel);
-        const read = el("div", "read", x), a = el("span", "", read), b = el("span", "v", read);
-        const mute = el("button", "mute", x, "Mute"); mute.setAttribute("aria-label", `Mute step ${s + 1}`);
+    }
+    row("pitch", "Pitch", "pitch", "df_p", 0.5, (v) => stepText(v, snd.p), (v, dir) => snapStep(v, snd.p, dir));
+    row("vel", "Velocity", "plain", "df_v", 0.8, (v) => (v <= 0.001 ? "rest" : String(Math.round(v * 100))));
+    for (let s = 0; s < 8; s++) {
+        const mute = el("button", "mute", $("steps"), "Mute"); mute.setAttribute("aria-label", `Mute step ${s + 1}`);
         mute.onclick = () => { snd.mute[s] ^= 1; send("df_m" + (s + 1), String(snd.mute[s])); edited(); redraw(); };
-        draws.push(() => { a.textContent = pitch(); b.textContent = vel(); x.classList.toggle("muted", !!snd.mute[s]); mute.setAttribute("aria-pressed", !!snd.mute[s]); });
+        draws.push(() => mute.setAttribute("aria-pressed", !!snd.mute[s]));
     }
 }
 
@@ -208,7 +257,7 @@ function use(sound) { snd = sound; sendSound(); hold(-1); redraw(); }
 function fromLink() {
     const m = /^#s=([\w-]+)$/.exec(location.hash); if (!m) return false;
     const x = decode(m[1]); if (!x) { say("That link's sound couldn't be read."); return false; }
-    $("preset").value = "link"; $("preset").querySelector("[value=link]").hidden = false; setBpm(x.bpm); use(x.snd); return true;
+    $("preset").value = "link"; $("preset").querySelector("[value=link]").hidden = false; if (!daw) setBpm(x.bpm); use(x.snd); return true;
 }
 
 for (const [name, colour, keys] of GROUPS) {
@@ -216,12 +265,14 @@ for (const [name, colour, keys] of GROUPS) {
     const c = el("div", "controls", g);
     for (const key of keys) (isSwitch(key) ? choice : knob)(c, key, name);
 }
+knob($("volume"), "volume", "Output");
 buildSteps(); buildBay();
 PRESETS.forEach((n, i) => { el("option", "", $("preset"), n).value = i; });
 { const o = el("option", "", $("preset"), "From a link"); o.value = "link"; o.hidden = true; }
 $("preset").onchange = (e) => { if (e.target.value !== "link") { edited(); use(preset(+e.target.value)); say(""); } };
 $("bpm").onchange = (e) => { setBpm(e.target.value); edited(); };
 $("play").onclick = () => setPlaying(!playing);
+$("sync").onclick = () => setSync(!daw);
 $("share").onclick = async () => {
     const url = location.origin + location.pathname + "#s=" + encode(snd, bpm);
     history.replaceState(null, "", url);

@@ -35,6 +35,9 @@ int web_init(void) {
     return inst != 0;
 }
 void web_set(void) { api->set_param(inst, key_buf, val_buf); }
+/* the beat, for following another clock */
+double web_beat(void) { return beat; }
+void web_seek(double b) { beat = b < 0.0 ? 0.0 : b; }
 int web_get(void) {
     int n = api->get_param(inst, key_buf, get_buf, sizeof get_buf);
     if (n < 0) n = 0;

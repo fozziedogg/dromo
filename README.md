@@ -9,22 +9,39 @@ for Ableton Move. This page runs the same engine, compiled to WebAssembly.
 ## Playing it
 
 - **Play** (or Space) runs the eight steps. Keys 1 to 8, or the step buttons, strike one.
-- Each step has a yellow bar for its pitch and a white one for how hard it hits.
-- Drag a knob up or down; Shift is finer, and a double-click puts it back.
+- The steps have a row for pitch and a row for velocity; a velocity at the bottom is a rest.
+- Drag a knob or a bar up or down. Shift moves pitches from note to note and everything else finely; a
+  double-click puts it back to zero or its starting value.
 - **Patch bay:** drag from a source to a destination, or click one and then the other. Click a plugged
   destination to pull its cable.
 - **Copy link to this sound** puts the whole sound in a link you can send.
 
-## Running it yourself
+## Playing along with a DAW
 
-It's a static page. From this folder:
+**Sync to DAW** follows MIDI clock: the DAW starts it, stops it and sets its tempo. Chrome, Edge and Firefox
+can do this; Safari can't receive MIDI.
+
+1. Give your computer a MIDI port of its own. On a Mac: Audio MIDI Setup > Window > Show MIDI Studio > IAC
+   Driver > Device is online. On Windows, a virtual port such as loopMIDI.
+2. Have the DAW send clock to that port. In Ableton Live: Settings > Link, Tempo & MIDI, and turn on Sync for
+   the port under Output Ports.
+3. Press **Sync to DAW**, allow MIDI, and press play in the DAW.
+
+If it sits slightly early or late, move the DAW's own clock delay for that port.
+
+## The code: run it, change it
+
+Download it (Code > Download ZIP) or clone it. It's a static page with nothing to install. From its folder:
 
     python3 -m http.server 8000
 
 Then open http://127.0.0.1:8000.
 
-- `synth.mjs`: the controls, presets and share links. `app.mjs`: the page. `worklet.js`: the audio thread.
-- `dromo.wasm`: the engine. `engine/build.sh` rebuilds it from seque's source (needs Docker).
+- `synth.mjs`: the controls, presets and share links. `clock.mjs`: following MIDI clock. `app.mjs`: the page. `worklet.js`: the audio thread.
+- `dromo.wasm`: the engine, compiled from the C in `engine/`. After a change there, `./engine/build.sh`
+  rebuilds it (with Docker, or your own Emscripten: `EMCC=emcc ./engine/build.sh`).
+- `engine/moono/dsp/dfam.c` is Dromo's voice, steps and patch bay; `moono_delay.c` and `moono_spring.c` its
+  effects. `engine/moono` also holds Moono, seque's other synth, which shares the plugin.
 - `node --test tests/*.test.mjs` runs the tests, every preset through the real engine included.
 
 Inspired by analog percussion synths such as Moog's DFAM. Not affiliated with or endorsed by Moog Music or
