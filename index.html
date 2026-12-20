@@ -85,6 +85,11 @@
   </section>
   <p>Dromo is one of two synths inside <a href="https://github.com/fozziedogg/schwung-seque">seque</a>, a sequencer for Ableton Move. This page runs the same synth engine, and <a href="https://github.com/fozziedogg/dromo">all of its code</a> is yours to download and change. It is inspired by analog percussion synths such as Moog's DFAM, and isn't affiliated with or endorsed by Moog Music or Ableton.</p>
 </footer>
-<script type="module" src="app.mjs"></script>
+<script type="module">
+  /* a browser may keep old copies of these for a while: ask for the current ones, all from the same version, then start */
+  const files = ["synth.mjs", "clock.mjs", "app.mjs", "worklet.js", "dromo.wasm"];
+  await Promise.all(files.map((f) => fetch(f, { cache: "no-cache" }).then((r) => r.arrayBuffer()).catch(() => {})));
+  import("./app.mjs");
+</script>
 </body>
 </html>
