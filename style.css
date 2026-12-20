@@ -32,7 +32,7 @@ header :disabled { opacity: .55; cursor: default; }
 #volume { --c: var(--ink); }
 #scope { width: 100%; flex: 1; min-height: 0; }
 #steps h2 { grid-column: 1 / -1; margin-top: 6px; }
-.bar { position: relative; height: 84px; background: #26292b; border-radius: 4px; cursor: ns-resize; touch-action: none; overflow: hidden; }
+.bar { position: relative; height: 124px; background: #26292b; border-radius: 4px; cursor: ns-resize; touch-action: none; overflow: hidden; }
 .bar i { position: absolute; left: 0; right: 0; background: var(--c); }
 .bar.mid::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid #6a7072; }
 .read { font-size: 12px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; }

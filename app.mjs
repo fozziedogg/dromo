@@ -164,7 +164,7 @@ function row(which, title, colour, key, reset, text, snap) {
     const bars = Array.from({ length: 8 }, () => el("div", "bar" + (which === "pitch" ? " mid" : ""), $("steps")));
     bars.forEach((x, s) => {
         const fill = el("i", "", x), read = el("div", "read" + (snap ? " notes" : ""), $("steps")), say = () => text(snd[which][s]); x.style.setProperty("--c", `var(--${colour})`);
-        const aria = dragged(x, { name: `Step ${s + 1} ${title.toLowerCase()}`, text: say, travel: 110, snap, get: () => snd[which][s], reset: () => reset,
+        const aria = dragged(x, { name: `Step ${s + 1} ${title.toLowerCase()}`, text: say, travel: 160, snap, get: () => snd[which][s], reset: () => reset,
             set: (v) => { snd[which][s] = v; send(key + (s + 1), v.toFixed(4)); edited(); redraw(); } });
         draws.push(() => {
             const v = snd[which][s];
