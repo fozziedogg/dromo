@@ -195,3 +195,22 @@ footer a { color: inherit; }
 @media (max-width: 359px) { .paged header { gap: 4px; } .paged #openmenu { margin-left: -5px; width: 36px; } .paged #mode { padding: 0 8px; } .paged #tabs button { font-size: 14px; } }
 .paged #tabs .knob .name::before { content: "Vol"; font-size: 11px; color: var(--soft); }
 .paged #voice button { border-radius: 8px; }
+/* ---- a phone's two rows, one look: every control 42 px, one radius, one border; the tempo and the volume rings with their word inside ---- */
+.paged header { gap: 8px; padding: 8px 10px; }
+.paged header :is(#preset, #openmenu, #mode, .play) { height: 42px; border: 1.5px solid #4a5153; border-radius: 10px; }
+.paged header #preset { border-right: 0; border-radius: 10px 0 0 10px; padding: 0 10px; font-size: 16px; }
+.paged header #openmenu { margin-left: -8px; border-left: 1px solid #2c3133; border-radius: 0 10px 10px 0; color: var(--ink); }
+.paged header #mode { padding: 0 14px; font-size: 15px; border-color: var(--vco1); } .paged header #mode[data-west="1"] { border-color: var(--west); }
+.paged header #play { width: 46px; background: var(--ink); border-color: var(--ink); color: var(--dark); }
+.paged header #play[aria-pressed=true] { background: var(--vco1); border-color: var(--vco1); }
+/* the rings */
+.paged header .field:has(#bpm) label { display: none; }
+.paged #dial, .paged #tabs .knob svg { width: 44px !important; height: 44px; flex: 0 0 44px; }
+.paged #dial circle, .paged #dial .p, .paged #tabs .knob circle, .paged #tabs .knob .p, .paged #tabs .knob .g { display: none; }
+.paged #bpm { left: 0; width: 44px; height: 18px; margin-top: -9px; font-size: 13px; font-weight: 700; line-height: 18px; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.paged #tabs .knob { position: relative; height: 44px; padding: 0 !important; }
+.paged #tabs .knob .name { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; height: auto; font-size: 0; pointer-events: none; }
+.paged #tabs .knob .name::before { content: "Vol"; font-size: 13px; font-weight: 700; color: var(--ink); }
+.paged #tabs { gap: 4px; padding: 0 10px 6px; } .paged #tabs button { height: 40px; font-size: 15px; border-radius: 10px; }
+/* (no menu on a phone: the user, "it has no purpose") */
+.paged header #openmenu { display: none; } .paged header #preset { border-right: 1.5px solid #4a5153; border-radius: 10px; }
