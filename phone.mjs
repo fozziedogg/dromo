@@ -9,7 +9,7 @@ const MOVES = [
     ...[["#seq, #panel .group", [0, 1]], ["#face .part", [0, 1]], ["#face .part", [2, 3]], ["#panel .group", [1, 2, 3]], ["#bay", [0]]]
         .map(([from, which], i) => [from, which, () => $("pages").children[i]]),
     ["#scope, #status", [0, 1], () => $("now")],
-    ['#face .knob[aria-label="Amp Volume"]', [0], () => document.querySelector("header")],
+    ['#face .knob[aria-label="Amp Volume"]', [0], () => $("tabs")],
     ["h1, #sync, #outfield, #share, .code, footer", [0, 1, 2, 3, 4, 5],     /* (.code: an older copy of the page had a link) */
         () => $("menubody")],
 ];

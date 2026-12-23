@@ -37,7 +37,9 @@ const SOURCE_COLOURS = ["#ff5447", "#ff9d94", "#b6e13a", "#2cc7bd", "#ff8a2b", "
 
 let snd = preset(OPENING), bpm = 120, playing = false;
 const draws = [], redraw = () => draws.forEach((d) => d());
-const say = (t) => { $("status").textContent = t; };
+/* (a phone: a message shows over the tabs a while) */
+let saying = 0;
+const say = (t) => { $("status").textContent = t; clearTimeout(saying); $("now").classList.toggle("msg", !!t); if (t) saying = setTimeout(() => $("now").classList.remove("msg"), 3500); };
 
 /* ---- the engine ---- */
 let node = null, ctx = null, starting = null, master = null;
@@ -425,10 +427,14 @@ for (const [name, colour, keys] of GROUPS) {
     const c = el("div", "controls", g);
     for (const key of keys) (isSwitch(key) ? choice : knob)(c, key, name);
 }
-/* the voice, at the top: Classic or West */
+/* the voice, at the top: Classic or West. A phone: one Mode button, in the voice's colour, its choice under it */
+const modeOpen = (on) => { $("voicefield").classList.toggle("open", on); $("mode").setAttribute("aria-expanded", on); };
+$("mode").onclick = (e) => { e.stopPropagation(); modeOpen(!$("voicefield").classList.contains("open")); };
+addEventListener("pointerdown", (e) => { if (!e.target.closest("#voicefield")) modeOpen(false); });
+draws.push(() => { $("mode").dataset.west = isWest(snd.p) ? 1 : 0; $("mode").setAttribute("aria-label", "Mode: " + (isWest(snd.p) ? "West" : "Classic")); });
 for (const b of document.querySelectorAll("#voice button")) {
     b.title = b.dataset.v === "1" ? "West: a folded oscillator struck through a low-pass gate" : "Classic: the DFAM's voice";
-    b.onclick = () => { change("dwest", b.getAttribute("aria-pressed") === "true" ? 1 - +b.dataset.v : +b.dataset.v);   /* (the lit one: the other; a narrow phone shows only it) */ showNow("Voice", PARAMS.dwest[3][snd.p.dwest]); doneNow(); };
+    b.onclick = () => { modeOpen(false); change("dwest", +b.dataset.v); showNow("Voice", PARAMS.dwest[3][snd.p.dwest]); doneNow(); };
     draws.push(() => b.setAttribute("aria-pressed", String(+b.dataset.v === (isWest(snd.p) ? 1 : 0))));
 }
 buildSteps(); buildBay();

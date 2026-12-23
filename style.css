@@ -1,5 +1,5 @@
 :root { --page: #141a1b; --slab: #17191a; --line: #060707; --ink: #eef1ee; --soft: #a3aba9; --dark: #17201f;
-  --vco1: #ff8a2b; --vco2: #35d07f; --amp: #ff5447; --filter: #b6e13a; --echo: #5b9dff; --lfo: #a784ff; --pitch: #ffd52e; --time: #2cc7bd; --plain: #eef1ee; --fold: #e8a23a; --body: #ff7ac8; }
+  --vco1: #ff8a2b; --vco2: #35d07f; --amp: #ff5447; --filter: #b6e13a; --echo: #5b9dff; --lfo: #a784ff; --pitch: #ffd52e; --time: #2cc7bd; --plain: #eef1ee; --fold: #e8a23a; --west: #a784ff; --body: #ff7ac8; }
 * { box-sizing: border-box; }
 html, body { overflow-x: clip; }
 body { margin: 0; padding: 20px; background: radial-gradient(120% 70% at 50% 0, #2b3637, var(--page) 70%) no-repeat var(--page); color: var(--ink); font: 14px/1.4 "Avenir Next", "Segoe UI", Roboto, sans-serif; }
@@ -22,7 +22,7 @@ footer, input { user-select: text; -webkit-user-select: text; }
 /* a finger on one of these moves it; anywhere else, it scrolls the page */
 #dial, .bar, .knob svg, .jack b, #dial *, .bar *, .knob svg * { touch-action: none; }
 .jack b { position: relative; } .jack b::after { content: ""; position: absolute; inset: -11px; }
-#tabs, #openmenu, #now, #pages, .phone { display: none; }
+#tabs, #openmenu, #now, #pages, .phone, #mode { display: none; }
 .touch { display: none; }
 @media (any-pointer: coarse) { body:not(.paged) .touch { display: inline; } }
 select option { color: #111; background: #fff; }
@@ -74,7 +74,7 @@ header :disabled { opacity: .55; cursor: default; }
 #voice { display: flex; border: 1px solid #4a5153; border-radius: 999px; padding: 3px; gap: 3px; background: #0c0e0f; }
 #voice button { border: 0; border-radius: 999px; padding: 6px 14px; font-weight: 700; color: var(--soft); background: none; }
 #voice [data-v="0"][aria-pressed=true] { background: var(--vco1); color: var(--dark); }
-#voice [data-v="1"][aria-pressed=true] { background: var(--fold); color: var(--dark); }
+#voice [data-v="1"][aria-pressed=true] { background: var(--west); color: var(--dark); }
 h2 small { margin-left: 10px; font-size: 12px; font-weight: 400; color: var(--soft); }
 .shift .notes .val, .shift .notes.read { color: var(--dark); background: var(--pitch); border-radius: 4px; }
 .shift h2 small { color: var(--pitch); }
@@ -167,22 +167,31 @@ footer a { color: inherit; }
 #menubody * { touch-action: pan-y; } #closemenu { align-self: flex-end; margin: 10px; height: 44px; font-weight: 700; } #menubody button { min-height: 44px; }
 #menubody label { font-size: 14px !important; gap: 8px !important; } #menubody footer { padding-top: 8px; }
 @media (prefers-reduced-motion: no-preference) { .pad { transition: background .12s; } .pad.now { transition: none; } }
-/* a phone's top row: the sound and the menu as one, the tempo (its number in the knob), the voice, Play; under it, what's being moved and the volume */
-.paged header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.paged header::after { content: ""; order: 3; flex: 0 0 100%; height: 0; margin-top: -6px; }
-.paged header .field:has(#preset) { order: 0; flex: 1 1 0; min-width: 104px; } .paged #preset { min-width: 0; width: 100%; border-radius: 8px 0 0 8px; }
-.paged #openmenu { order: 0; margin-left: -7px; width: 40px; padding: 0; font-size: 0; border-radius: 0 8px 8px 0;
+/* a phone: two rows. The sound and the menu as one, the tempo (its BPM in the knob), Mode, Play; then the tabs and the volume.
+ * What's being moved, and a message, show over the tabs a moment */
+.paged header { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; }
+.paged header .field:has(#preset) { order: 0; flex: 1 1 0; min-width: 0; } .paged #preset { min-width: 0; width: 100%; border-radius: 8px 0 0 8px; }
+.paged #openmenu { order: 0; margin-left: -7px; flex: none; width: 40px; padding: 0; font-size: 0; border-radius: 0 8px 8px 0;
   background: linear-gradient(currentColor, currentColor) center 14px / 16px 2px no-repeat, linear-gradient(currentColor, currentColor) center 20px / 16px 2px no-repeat, linear-gradient(currentColor, currentColor) center 26px / 16px 2px no-repeat; }
-.paged header .field:has(#bpm) { order: 1; position: relative; } .paged #dial { width: 46px; }
+.paged header .field:has(#bpm) { order: 1; flex: none; position: relative; } .paged #dial { width: 46px; } .paged #dial .p { display: none; }
 .paged #bpm { position: absolute; left: 0; top: 50%; width: 46px; height: 20px; margin-top: -10px; padding: 0; border: 0; background: none; text-align: center; font-size: 12px; font-weight: 700; pointer-events: none; }
 .paged #bpm:focus { left: -8px; width: 62px; height: 42px; margin-top: -21px; font-size: 16px; background: #0c0e0f; border: 1px solid var(--time); border-radius: 8px; pointer-events: auto; }
-.paged #voicefield { order: 1; flex: none; } .paged #voicefield .lab { display: none; }
-.paged #voice { height: 42px; } .paged #voice button { height: 34px; padding: 0 8px; font-size: 12px; }
-.paged .play { order: 2; min-width: 0; width: 44px; padding: 0; font-size: 0; }
+.paged #voicefield { order: 1; flex: none; position: relative; } .paged #voicefield .lab { display: none; }
+.paged #mode { display: block; padding: 0 12px; font-weight: 700; color: var(--dark); background: var(--vco1); border-color: var(--vco1); }
+.paged #mode[data-west="1"] { background: var(--west); border-color: var(--west); }
+.paged #voice { display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; flex-direction: column; gap: 4px; padding: 6px; border-radius: 12px; background: #0c0e0f; box-shadow: 0 6px 20px rgba(0, 0, 0, .7); }
+.paged #voicefield.open #voice { display: flex; }
+.paged #voice button { height: 44px; min-width: 140px; padding: 0 16px; font-size: 15px; text-align: left; color: var(--ink); border: 1px solid #3b4042; }
+.paged #voice [data-v="0"] { border-left: 6px solid var(--vco1); } .paged #voice [data-v="1"] { border-left: 6px solid var(--west); }
+.paged .play { order: 2; flex: none; min-width: 0; width: 44px; padding: 0; font-size: 0; }
 .paged .play::before { content: ""; display: block; margin: auto; width: 0; height: 0; border-style: solid; border-width: 8px 0 8px 13px; border-color: transparent transparent transparent currentColor; }
 .paged .play[aria-pressed=true]::before { width: 13px; height: 13px; border: 0; background: currentColor; }
-.paged #now { order: 4; flex: 1 1 0; min-width: 0; width: auto; } .paged header .knob { order: 4; flex: none; width: auto; }
-.paged #dial .p { display: none; }
-@media (max-width: 379px) { .paged #voice button:not([aria-pressed=true]) { display: none; } .paged #voice { padding: 3px; } .paged #voice button { padding: 0 9px; } .paged .play { width: 40px; } }
-@media (max-width: 359px) { .paged header { gap: 4px; } .paged header .field:has(#preset) { min-width: 84px; } .paged #openmenu { margin-left: -5px; width: 36px; }
-  .paged #dial { width: 40px; } .paged #bpm { width: 40px; font-size: 11px; } .paged #voice button { padding: 0 6px; } }
+.paged #tabs { position: relative; align-items: center; } .paged #tabs button { min-width: 0; font-size: 15px; }
+.paged #tabs .knob { flex: none; width: auto; display: flex; flex-direction: row; align-items: center; gap: 2px; height: 40px; }
+.paged #tabs .knob svg { flex: 0 0 40px; width: 40px !important; height: 38px; margin: 0; } .paged #tabs .knob .name { font-size: 0; } .paged #tabs .knob .val { display: none; }
+.paged #scope { display: none; }
+.paged #now { position: absolute; inset: 0 8px 6px; height: auto; z-index: 5; background: #0a0c0c; visibility: hidden; }
+.paged #now.on, .paged #now.msg { visibility: visible; } .paged #now.on > #status { opacity: 0; }
+@media (max-width: 359px) { .paged header { gap: 4px; } .paged #openmenu { margin-left: -5px; width: 36px; } .paged #mode { padding: 0 8px; } .paged #tabs button { font-size: 14px; } }
+.paged #tabs .knob .name::before { content: "Vol"; font-size: 11px; color: var(--soft); }
+.paged #voice button { border-radius: 8px; }

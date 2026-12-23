@@ -15,15 +15,15 @@
   <button id="sync" aria-pressed="false">Sync to DAW</button>
   <div class="field"><label for="bpm">Tempo</label><div id="dial"><svg viewBox="0 0 56 56" aria-hidden="true"><path class="t" fill="none" stroke-width="6" stroke-linecap="round"/><path class="v" fill="none" stroke-width="6" stroke-linecap="round"/><circle cx="28" cy="28" r="17" fill="url(#rim)"/><circle cx="28" cy="28" r="15" fill="url(#cap)"/><path class="p" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></div><input id="bpm" type="text" value="120" inputmode="decimal" autocomplete="off"></div>
   <label class="field">Sound <select id="preset"></select></label>
-  <div class="field" id="voicefield"><span class="lab">Voice</span><div id="voice" role="group" aria-label="Voice"><button data-v="0">Classic</button><button data-v="1">West</button></div></div>
+  <div class="field" id="voicefield"><span class="lab">Voice</span><button id="mode" aria-haspopup="true" aria-expanded="false">Mode</button><div id="voice" role="group" aria-label="Voice"><button data-v="0">Classic</button><button data-v="1">West</button></div></div>
   <label class="field" id="outfield" hidden>Output <select id="out"><option value="">Default</option><option value="?">Choose another…</option></select></label>
   <button id="share">Copy link</button>
   <p id="status" role="status"></p>
   <button id="openmenu">Menu</button>
-  <div id="now"><span id="nowname"></span><b id="nowval"></b></div>
 </header>
 <nav id="tabs" aria-label="Pages">
   <button>Steps</button><button>Osc</button><button>Filter</button><button>FX</button><button>Patch</button>
+  <div id="now"><span id="nowname"></span><b id="nowval"></b></div>
 </nav>
 <svg class="defs" aria-hidden="true"><defs>
   <radialGradient id="cap" cx=".38" cy=".28" r=".85"><stop offset="0" stop-color="#5c6467"/><stop offset=".45" stop-color="#2c3133"/><stop offset="1" stop-color="#0d0f10"/></radialGradient>
