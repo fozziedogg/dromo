@@ -1,6 +1,6 @@
 /* The page: the steps, the panel and the patch bay, over the engine in worklet.js. The sound lives here
  * (snd) and is sent on; the audio starts with the first Play or strike, as browsers ask. */
-import { PARAMS, PRESETS, OPENING, SOURCES, DESTS, preset, valueText, resetValue, isOff, isIdle, isSwitch, stepText, snapVco, snapStep, tempoStep, canPatch, patch, wire, stateText, encode, decode } from "./synth.mjs";
+import { PARAMS, WEST_NAMES, WEST_START, isWest, PRESETS, OPENING, SOURCES, DESTS, preset, valueText, resetValue, isOff, isIdle, isSwitch, stepText, snapVco, snapStep, tempoStep, canPatch, patch, wire, stateText, encode, decode } from "./synth.mjs";
 import { createClock } from "./clock.mjs";
 import { countVisit } from "./count.mjs";
 import { paged, showNow, doneNow, startPhone } from "./phone.mjs";
@@ -16,6 +16,15 @@ const FACE = [
     ["Mixer", "plain", 1, [["vco1_lvl", "VCO 1", "vco1"], ["noise", "", "plain"], ["vco2_lvl", "VCO 2", "vco2"]]],
     ["Filter", "filter", 3, [["vcf_mode"], ["cutoff"], ["res"], ["vcf_decay"], ["vcf_eg"], ["vcf_mod"]]],
     ["Amp", "amp", 3, [["vca_attack"], "kill", ["volume", "", "plain"], ["vca_decay"], null, ["drive"]]],
+];
+/* the West voice's face, section by section (null: the classic one stays): the note, its fold, the modulator; the gate */
+const WEST_FACE = [
+    ["Oscillators", 5, [["vco1_freq", "", "vco1"], ["vco1_eg", "", "vco1"], ["vco_decay", "", "pitch"], ["waveshape", "", "vco1"], ["w_cfine", "", "vco1"],
+        ["timbre", "", "fold"], ["vco2_eg", "", "fold"], ["vcf_decay", "", "fold"], ["wavemix", "", "fold"], ["vco1_lvl", "", "plain"],
+        ["fm", "", "vco2"], ["fmam", "", "vco2"], ["vco2_freq", "", "vco2"], ["modwave", "", "vco2"], ["noise", "", "plain"]]],
+    null,
+    ["Gate", 3, [["cutoff"], ["lpg"], ["vactrol"], ["vcf_mod"], ["dw_body", "", "body"], ["dw_absb", "", "body"]]],
+    null,
 ];
 /* what the DFAM hasn't: under the steps */
 const GROUPS = [
@@ -181,11 +190,14 @@ function dragged(x, { get, set, reset, name, text, travel, snap, arrow, grab = x
 }
 const point = (v, r) => { const a = (135 + 270 * v) * Math.PI / 180; return `${(28 + r * Math.cos(a)).toFixed(2)} ${(28 + r * Math.sin(a)).toFixed(2)}`; };
 const arc = (a, b) => `M ${point(a, 23)} A 23 23 0 ${(b - a) * 270 > 180 ? 1 : 0} 1 ${point(b, 23)}`;
-function change(key, v) { snd.p[key] = v; send(...wire(key, v)); edited(); redraw(); }
+function change(key, v) {
+    if (key === "dwest" && v === 1 && snd.p.dwest !== 1) for (const [k, x] of Object.entries(WEST_START)) { snd.p[k] = x; send(...wire(k, x)); }   /* (to West: struck, as the Move) */
+    snd.p[key] = v; send(...wire(key, v)); edited(); redraw();
+}
 /* (a control names its VCO where the section doesn't) */
 const shownName = (name, group) => (/^VCO/.test(group) ? group + " " + name.toLowerCase() : name);
-function knob(parent, key, group) {
-    const [name, kind] = PARAMS[key], x = el("div", "knob" + (/^vco[12]_freq$/.test(key) ? " notes" : ""), parent);
+function knob(parent, key, group, west) {
+    const [name0, kind] = PARAMS[key], name = (west && WEST_NAMES[key]) || name0, x = el("div", "knob" + (/^vco[12]_freq$/.test(key) ? " notes" : ""), parent);
     el("div", "name", x, shownName(name, group));
     x.insertAdjacentHTML("beforeend", `<svg viewBox="0 0 56 50" aria-hidden="true"><path d="${arc(0, 1)}" fill="none" stroke="#3b4042" stroke-width="5" stroke-linecap="round"/><path class="g" fill="none" stroke="var(--c)" stroke-width="10" stroke-linecap="round"/><path class="v" fill="none" stroke="var(--c)" stroke-width="5" stroke-linecap="round"/><circle cx="28" cy="31" r="21" fill="url(#shade)"/><circle cx="28" cy="28" r="17" fill="url(#rim)"/><circle cx="28" cy="28" r="15" fill="url(#cap)"/><path class="p" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>`);
     const val = el("div", "val", x), v = x.querySelector(".v"), glow = x.querySelector(".g"), p = x.querySelector(".p"), text = () => valueText(key, snd.p[key], snd.p);
@@ -197,8 +209,8 @@ function knob(parent, key, group) {
         val.textContent = text(); x.classList.toggle("off", off); x.classList.toggle("idle", isIdle(key, snd.p)); aria();
     });
 }
-function choice(parent, key, group) {
-    const [name, , , opts] = PARAMS[key], x = el("div", "switch", parent);
+function choice(parent, key, group, west) {
+    const [name0, , , opts] = PARAMS[key], name = (west && WEST_NAMES[key]) || name0, x = el("div", "switch", parent);
     el("div", "name", x, shownName(name, group));
     const b = el("button", "", x);
     b.onclick = (e) => { change(key, (snd.p[key] + (e.shiftKey ? opts.length - 1 : 1)) % opts.length); showNow(group + " " + name, opts[snd.p[key]]); doneNow(); };
@@ -385,17 +397,34 @@ function fromLink() {
     $("preset").value = "link"; $("preset").querySelector("[value=link]").hidden = false; if (!daw) setBpm(x.bpm); use(x.snd); return true;
 }
 
-for (const [title, colour, cols, items] of FACE) {
-    const g = el("section", "part", $("face")); g.style.setProperty("--c", `var(--${colour})`); g.style.setProperty("--n", cols);
-    const h = el("h2", "", g, title), c = el("div", "spots" + (cols === 1 ? " stack" : ""), g);
-    if (title === "Oscillators") el("small", "", h, "Shift + pitch moves by notes");
+const spots = (g, cols, items, group, west) => {
+    const c = el("div", "spots" + (cols === 1 ? " stack" : ""), g); c.style.setProperty("--n", cols);
     for (const x of items) {
         if (x === "kill") { const b = el("button", "", c, "Kill"); b.id = "kill"; b.title = "Silence everything now"; continue; }
         if (!x) { el("span", "", c); continue; }
-        const [key, who, hue] = x; (isSwitch(key) ? choice : knob)(c, key, who || title);
+        const [key, who, hue] = x; (isSwitch(key) ? choice : knob)(c, key, who || group, west);
         if (hue) c.lastElementChild.style.setProperty("--c", `var(--${hue})`);
     }
-}
+    return c;
+};
+FACE.forEach(([title, colour, cols, items], i) => {
+    const g = el("section", "part", $("face")); g.style.setProperty("--c", `var(--${colour})`); g.style.setProperty("--n", cols);
+    const h = el("h2", "", g), name = el("span", "", h, title);
+    if (title === "Oscillators") {   /* the voice: Classic or West */
+        const v = el("button", "voice", h); v.title = "Classic: the DFAM's voice. West: a folded oscillator through a low-pass gate";
+        v.onclick = () => { change("dwest", snd.p.dwest ? 0 : 1); showNow("Voice", PARAMS.dwest[3][snd.p.dwest]); doneNow(); };
+        draws.push(() => { v.textContent = isWest(snd.p) ? "West" : "Classic"; v.setAttribute("aria-label", "Voice: " + v.textContent); v.setAttribute("aria-pressed", isWest(snd.p)); });
+        el("small", "", h, "Shift + pitch moves by notes");
+    }
+    const classic = spots(g, cols, items, title), w = WEST_FACE[i];
+    const west = w && spots(g, w[1], w[2], w[0], true);
+    draws.push(() => {
+        const on = isWest(snd.p); name.textContent = on && w ? w[0] : title;
+        if (title === "Filter") document.querySelectorAll("#tabs button")[2].textContent = on ? "Gate" : "Filter";
+        if (west) { classic.hidden = on; west.hidden = !on; }
+        else if (title === "Mixer") g.hidden = on;   /* (West: VCO 1's level and the noise are with the oscillators) */
+    });
+});
 for (const [name, colour, keys] of GROUPS) {
     const g = el("section", "group", $("panel")); g.style.setProperty("--c", `var(--${colour})`); el("h2", "", g, name);
     const c = el("div", "controls", g);

@@ -16,6 +16,9 @@ for Ableton Move. This page runs the same engine, compiled to WebAssembly.
   copy across.
 - **Patch bay:** drag from a source to a destination, or click one and then the other. Click a plugged
   destination to pull its cable.
+- **Classic / West**, beside Oscillators, picks the voice. West is a folded oscillator struck through a low-pass
+  gate: Wavefold and its envelope, a modulating oscillator, the gate's mode and vactrol, and Body, a short
+  resonant echo tuned to the note (Absorb darkens it). The West presets start with "West".
 - **Kill**, by the volume, silences everything at once, for when a patch or the delay runs away.
 - **Copy link** puts the whole sound in a link you can send.
 

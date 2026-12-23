@@ -1,5 +1,5 @@
 :root { --page: #141a1b; --slab: #17191a; --line: #060707; --ink: #eef1ee; --soft: #a3aba9; --dark: #17201f;
-  --vco1: #ff8a2b; --vco2: #35d07f; --amp: #ff5447; --filter: #b6e13a; --echo: #5b9dff; --lfo: #a784ff; --pitch: #ffd52e; --time: #2cc7bd; --plain: #eef1ee; }
+  --vco1: #ff8a2b; --vco2: #35d07f; --amp: #ff5447; --filter: #b6e13a; --echo: #5b9dff; --lfo: #a784ff; --pitch: #ffd52e; --time: #2cc7bd; --plain: #eef1ee; --fold: #e8a23a; --body: #ff7ac8; }
 * { box-sizing: border-box; }
 html, body { overflow-x: clip; }
 body { margin: 0; padding: 20px; background: radial-gradient(120% 70% at 50% 0, #2b3637, var(--page) 70%) no-repeat var(--page); color: var(--ink); font: 14px/1.4 "Avenir Next", "Segoe UI", Roboto, sans-serif; }
@@ -71,6 +71,8 @@ header :disabled { opacity: .55; cursor: default; }
 .knob .name, .switch .name { font-size: 12px; color: var(--soft); white-space: nowrap; }
 .knob .val { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .knob.off .val { color: var(--soft); }
+h2 .voice { margin-left: 10px; padding: 3px 10px; font-size: 12px; font-weight: 700; border-radius: 999px; }
+h2 .voice[aria-pressed=true] { background: var(--fold); border-color: var(--fold); color: var(--dark); }
 h2 small { margin-left: 10px; font-size: 12px; font-weight: 400; color: var(--soft); }
 .shift .notes .val, .shift .notes.read { color: var(--dark); background: var(--pitch); border-radius: 4px; }
 .shift h2 small { color: var(--pitch); }

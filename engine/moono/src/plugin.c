@@ -238,6 +238,10 @@ typedef struct {
     mglue_t glue;                 /* the FX page's COMP and COLR, before the delay */
     int engine;                   /* 0 Moono, 1 the DFAM (moono/DFAM_PLAN.md): its voice and sequencer, Moono's FX after */
     dfam_t df;
+    uint8_t held[16]; int nheld;  /* Bongo, MEL: the keys down, oldest first (mono, the last one sounds) */
+    int in_state;                 /* (a state landing: its engine= is no switch) */
+    int fresh;
+    int killed; float kill_g;     /* "kill": silent at once, until the next note */
     float key;                    /* and its distance from middle C, in two-octave units (KEY>) */
     int mig_vel4;                 /* (a state before 4 had VEL> on knob 4: its setting goes to 5) */
     int mig_lfo_off;              /* (a state with Mod Ctrl Off: no LFO) */
@@ -636,7 +640,11 @@ static int legacy_pair(inst_t *s, const char *key, float v) {
  * df_hit, df_run, df_kill, df_strike "k vel". Reads: the same, and df_pos (the step playing), df_running. */
 static const char *const DF_KEYS[DF_COUNT] = { "vco_decay", "vco1_eg", "vco1_freq", "vco1_wave", "fm", "vco2_eg", "vco2_freq",
     "vco2_wave", "sync", "seq_pmod", "vco1_lvl", "noise", "vco2_lvl", "cutoff", "res", "vcf_eg", "vcf_decay", "vcf_mod",
-    "vcf_mode", "vca_attack", "vca_decay", "volume", "tempo", "clock", "div", "loop", "range", "swing", "drive", "lfo_wave", "lfo_rate", "lfo_sync", "lfo_amt" };
+    "vcf_mode", "vca_attack", "vca_decay", "volume", "tempo", "clock", "div", "loop", "range", "swing", "drive", "lfo_wave", "lfo_rate", "lfo_sync", "lfo_amt",
+    "west", "timbre", "symmetry", "fmam", "lpg", "vactrol", "waveshape", "wavemix", "modwave", "w_attack", "w_sustain", "w_decay", "w_envmode",
+    "w_g2lvl", "w_g2cv", "w_g2mode", "w_g2src", "w_g2vac", "w_mrange",
+    "w_pper", "w_ptrig", "w_pmode", "w_pcv", "w_g1src", "w_g2cvsrc", "w_etrig", "w_q1", "w_q2", "w_glide", "w_vg1", "w_vg2", "w_mfine", "w_cfine", "w_mpcv", "w_mmcv", "w_cpcv", "w_ctcv",
+    "w_s1mp", "w_s1mm", "w_s1cp", "w_s1ct", "w_s1pp", "w_s2mp", "w_s2mm", "w_s2cp", "w_s2ct", "w_s2g1", "w_s2g2", "w_s2pp", "w_a2mp", "w_a2mm", "w_a2cp", "w_a2ct", "w_a2g1", "w_a2g2", "w_a2pp", "w_mkbd", "w_ckbd", "w_st1", "w_st2", "w_st3", "w_st4", "w_st5", "w_sp1", "w_sp2", "w_sp3", "w_sp4", "w_sp5", "w_sadv", "w_slen", "w_root", "w_sqnt", "w_scale", "w_srst", "dw_body", "dw_absb", "dwest" };
 static void df_reset(inst_t *s) {
     dfam_t *d = &s->df;
     dfam_defaults(d->p);
@@ -651,12 +659,13 @@ static int df_param(const char *key) {
 }
 static int df_set(inst_t *s, const char *key, const char *val) {
     dfam_t *d = &s->df;
-    if (!strcmp(key, "engine")) { s->engine = !strcmp(val, "dfam") || !strcmp(val, "1"); return 1; }
+    if (!strcmp(key, "engine")) { const int on = !strcmp(val, "dfam") || !strcmp(val, "1"); if (on && !s->engine && !s->in_state) dfam_kill(d); s->engine = on; return 1; }   /* (switched to: silent and stopped till a note, the safety) */
     if (strncmp(key, "df_", 3)) return 0;
     const float f = strtof(val, NULL);
     const int i = df_param(key);
     if (i >= 0) { if (isfinite(f)) d->p[i] = f; return 1; }
     if (!strcmp(key, "df_start")) { if (f >= 0.0f && f <= 7.0f) d->start = (int)lrintf(f); return 1; }
+    if (!strcmp(key, "df_keys")) { dfam_keys(d, f >= 0.5f); s->nheld = 0; return 1; }   /* (Bongo's Type: MEL 1, DRUM 0; the track's, not the sound's) */
     const char c = key[3]; const int k = atoi(key + 4) - 1;
     if ((c == 'p' || c == 'v' || c == 'm') && key[4] >= '1' && key[4] <= '8' && !key[5]) {
         if (c == 'p') dfam_set_step(d, k, f, -1.0f); else if (c == 'v') dfam_set_step(d, k, -1.0f, f); else dfam_mute(d, k, f >= 0.5f);
@@ -668,11 +677,12 @@ static int df_set(inst_t *s, const char *key, const char *val) {
 static int df_action(inst_t *s, const char *key, const char *val) {
     dfam_t *d = &s->df;
     const int playing = g_host && g_host->get_beat_position && g_host->get_beat_position() >= 0.0;
+    if (strcmp(key, "df_kill")) s->fresh = 0;          /* (a touch: no longer just made) */
     if (!strcmp(key, "df_adv")) { dfam_advance(d, atoi(val) < 0 ? -1 : 1); return 1; }
     if (!strcmp(key, "df_jump")) { dfam_tap(d, atoi(val)); return 1; }
     if (!strcmp(key, "df_hit")) { dfam_hit(d); return 1; }
     if (!strcmp(key, "df_kill")) { dfam_kill(d); moono_delay_kill(&s->dly); return 1; }   /* seque's Shift + Play: stopped, and silent */
-    if (!strcmp(key, "df_run")) { dfam_runstop(d, playing); return 1; }
+    if (!strcmp(key, "df_run")) { s->killed = 0; dfam_runstop(d, playing); return 1; }
     if (!strcmp(key, "df_feel")) {                       /* the song's feel for Sync: "swing on amount len nud x32 vel x32" (seque) */
         long a[68] = { 0 }; int n = 0; char *e; const char *c = val;
         while (n < 68) { long x = strtol(c, &e, 10); if (e == c) break; a[n++] = x; c = e; }
@@ -694,7 +704,9 @@ static int df_get(inst_t *s, const char *key, char *buf, int n) {
     if (!strcmp(key, "engine")) return snprintf(buf, (size_t)n, "%s", s->engine ? "dfam" : "moono");
     if (strncmp(key, "df_", 3)) return -2;
     if (!strcmp(key, "df_pos")) return snprintf(buf, (size_t)n, "%d", d->step);
+    if (!strcmp(key, "df_stg")) return snprintf(buf, (size_t)n, "%d", d->stg);   /* (Bongo: STAGES' stage) */
     if (!strcmp(key, "df_start")) return snprintf(buf, (size_t)n, "%d", d->start);
+    if (!strcmp(key, "df_keys")) return snprintf(buf, (size_t)n, "%d", d->keys);
     if (!strcmp(key, "df_running")) return snprintf(buf, (size_t)n, "%d", d->run);
     const int i = df_param(key);
     if (i >= 0) return snprintf(buf, (size_t)n, "%.5g", d->p[i]);   /* (5 digits: a fine turn is under a cent) */
@@ -805,6 +817,7 @@ static void load_preset(inst_t *s, int i) {
     apply_pairs(s, PRESETS[i].state);
     s->preset = i;
     snap_all(s);
+    if (s->fresh) dfam_kill(&s->df);
 }
 
 /* ---- API ---------------------------------------------------------------------------------- */
@@ -813,6 +826,7 @@ static void *v2_create(const char *module_dir, const char *json_defaults) {
     (void)module_dir; (void)json_defaults;
     inst_t *s = calloc(1, sizeof *s);
     if (!s) return NULL;
+    s->kill_g = 1.0f; s->fresh = 1;
     moono_init(&s->m, (float)MOVE_SAMPLE_RATE, 0x6d6f6f6eu);
     moono_delay_init(&s->dly, (float)MOVE_SAMPLE_RATE, 0x6d6f6f6eu);
     mglue_init(&s->glue, (float)MOVE_SAMPLE_RATE);
@@ -829,7 +843,6 @@ static void *v2_create(const char *module_dir, const char *json_defaults) {
 }
 
 static void v2_destroy(void *p) { free(p); }
-
 
 /* ---- MIDI CC: the shared map (dsp/moono_cc.c); macros 41-48 are the slot plugin's own -------- */
 #define CC_MACRO1 41
@@ -851,8 +864,28 @@ static void v2_midi(void *p, const uint8_t *msg, int len, int source) {
     inst_t *s = p;
     if (!s || len < 1 || source == MOVE_MIDI_SOURCE_TOUCH) return;
     uint8_t st = msg[0] & 0xF0;
+    if (st == 0x90 && len >= 3 && msg[2]) s->killed = 0;   /* (a kill lasts until the next note) */
     if (s->engine) {                                     /* the DFAM: a key plays its voice at that note's pitch */
+        /* Bongo's patch bay sources from MIDI: pressure (channel or a pad's) and the mod wheel (CC 1) */
+        if (st == 0x90 && len >= 3 && msg[2]) s->fresh = 0;   /* (a note: no longer just made) */
+        if (st == 0xD0 && len >= 2) { dfam_pressure(&s->df, (msg[1] & 0x7F) / 127.0f); return; }
+        if (st == 0xA0 && len >= 3) { dfam_pressure(&s->df, (msg[2] & 0x7F) / 127.0f); return; }
+        if (st == 0xB0 && len >= 3 && msg[1] == 1) { dfam_wheel(&s->df, (msg[2] & 0x7F) / 127.0f); return; }
+        if (s->df.keys) {                                /* Bongo, MEL: mono, the last key down sounds; letting it go, back to the one before (legato) */
+            const int nt = len >= 2 ? msg[1] & 0x7F : 0;
+            if (st == 0xB0 && len >= 3 && (msg[1] == 123 || msg[1] == 120)) { s->nheld = 0; dfam_key_off(&s->df); return; }
+            if (st != 0x80 && st != 0x90) return;
+            for (int i = 0; i < s->nheld; i++) if (s->held[i] == nt) { memmove(s->held + i, s->held + i + 1, (size_t)(s->nheld - i - 1)); s->nheld--; break; }
+            if (st == 0x90 && len >= 3 && msg[2]) {
+                if (s->nheld == 16) { memmove(s->held, s->held + 1, 15); s->nheld--; }
+                s->held[s->nheld++] = (uint8_t)nt;
+                dfam_key(&s->df, dfam_keys_pitch(&s->df, nt), (msg[2] & 0x7F) / 127.0f);
+            } else if (s->nheld) dfam_key_to(&s->df, dfam_keys_pitch(&s->df, s->held[s->nheld - 1]));
+            else dfam_key_off(&s->df);
+            return;
+        }
         if (st == 0x90 && len >= 3 && msg[2]) dfam_key(&s->df, dfam_note_pitch(&s->df, msg[1] & 0x7F), (msg[2] & 0x7F) / 127.0f);
+        else if (st == 0x80 || (st == 0x90 && len >= 3)) dfam_key_off(&s->df);   /* (West, Sustained: the hold starts) */
         return;
     }
     switch (st) {
@@ -902,16 +935,28 @@ static int enum_label_index(const char *opts, const char *val) {
 }
 
 static void v2_set(void *p, const char *key, const char *val) {
+    if (p && key && !strcmp(key, "kill")) {               /* Shift + Sample: notes off, the voice and its delay silent (a few ms), until a note */
+        inst_t *k = p; k->killed = 1; moono_delay_kill(&k->dly);
+        if (k->engine) { k->nheld = 0; dfam_kill(&k->df); } else moono_all_notes_off(&k->m);
+        return;
+    }
     inst_t *s = p;
     if (!s || !key || !val) return;
     if (!strcmp(key, "state")) {
+        const int was = s->engine; s->in_state = 1;
         reset_to_defaults(s);
         s->state_ver = 1;                        /* "moono=N" at its start says otherwise */
         pset(s, MP_FILTER, (float)FILTER_PAIR);  /* (an old sound: Clean) */
         pset(s, MP_BASS_COMP, 0.30f);            /* (a sound without it: from when it started at 3) */
         apply_pairs(s, val);
+        if (s->engine && s->df.p[DF_WEST] > 0.5f && !strstr(val, "df_w_mkbd=")) {   /* (a Bongo saved before its Keyboard switches: from its Pitch To) */
+            const int pm = (int)lroundf(s->df.p[DF_SEQ_PMOD]);
+            s->df.p[DF_W_MKBD] = pm >= 1 ? 1.0f : 0.0f; s->df.p[DF_W_CKBD] = pm == 1 ? 1.0f : 0.0f;
+        }
         s->state_ver = STATE_VERSION;
         snap_all(s);
+        s->in_state = 0;
+        if (s->engine && (s->fresh || !was)) dfam_kill(&s->df);   /* (the safety: just made, or switched to Bongo / Dromo) */
         return;
     }
     if (!strcmp(key, "preset")) { load_preset(s, atoi(val)); return; }
@@ -1065,11 +1110,13 @@ static void v2_render(void *p, int16_t *out, int frames) {
             dfam_process(&s->df, bpm, beat >= 0.0 ? beat + (double)done * bpm / 60.0 / MOVE_SAMPLE_RATE : 0.0, beat >= 0.0, mono, k);
         } else moono_render(&s->m, mono, k);
         const float *fx = moono_fx_params(&s->m, q);
-        if (!s->engine)
-            mglue_process(&s->glue, fx[MP_COMP], fx[MP_COLR], fx[MP_COMP_REL], mono, k);      /* COMP, COLR, REL */
+        if (!s->engine || s->df.p[DF_WEST] >= 0.5f)
+            mglue_process(&s->glue, fx[MP_COMP], s->engine ? 0.0f : fx[MP_COLR], fx[MP_COMP_REL], mono, k);      /* COMP, COLR (not Bongo's), REL */
         moono_delay_process(&s->dly, fx, s->m.bpm, mono, s->engine ? send : NULL, L, R, k);       /* stereo from here */
+        const float kt = s->killed ? 0.0f : 1.0f;
         for (int i = 0; i < k; i++) {
-            float vl = L[i] * 32767.0f, vr = R[i] * 32767.0f;
+            s->kill_g += (kt - s->kill_g) * 0.007f;                     /* (~3 ms: no click) */
+            float vl = L[i] * s->kill_g * 32767.0f, vr = R[i] * s->kill_g * 32767.0f;
             out[2 * (done + i)] = vl > 32767.0f ? 32767 : vl < -32768.0f ? -32768 : (int16_t)vl;
             out[2 * (done + i) + 1] = vr > 32767.0f ? 32767 : vr < -32768.0f ? -32768 : (int16_t)vr;
         }

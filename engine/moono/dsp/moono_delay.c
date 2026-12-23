@@ -220,6 +220,7 @@ static void process_chunk(moono_delay_t *d, const float *p, float bpm, const flo
     const float wow_r = 1.0f + (DUB_RATE - 1.0f) * dub;
     const float wow_w[2] = { 2.0f * (float)M_PI * 0.41f / sr * wow_r, 2.0f * (float)M_PI * 0.53f / sr * wow_r };
     const float a_lo = onepole(DUB_SPLIT, sr);
+    const uint32_t cut = (uint32_t)(0.008f * sr);                /* after a kill: nothing goes round this long, then the filters emptied (what was left sang up again past 0.83 Feedback) */
     if (first) { d->s_fb = fb; d->s_dry = dry; d->s_wet = wet; d->s_in = into; }  /* (no fade in at load) */
 
     for (int k = 0; k < n; k++) {
@@ -242,7 +243,9 @@ static void process_chunk(moono_delay_t *d, const float *p, float bpm, const flo
             float dd = ln->d * (1.0f + 0.0015f * ln->drift) + wow_d * ln->ws;   /* +-0.15 % wander, and the wow */
             float v = hermite(d->buf[i], (float)d->w - dd);
             if (d->since < MDLY_LEN) {                           /* after a kill: only what was written since */
-                ln->gate += ((dd + 4.0f < (float)d->since ? 1.0f : 0.0f) - ln->gate) * a_kill;
+                const int open = dd + 4.0f < (float)d->since;
+                ln->gate += ((open ? 1.0f : 0.0f) - ln->gate) * a_kill;
+                if (!open && ln->gate < 1e-3f) ln->gate = 0.0f;  /* (shut, after 7 ms: a trace let by would grow again) */
                 v *= ln->gate;
             } else ln->gate = 1.0f;
             ln->rec += (v - ln->rec) * a_bbd[i];                 /* the output's reconstruction filter */
@@ -283,7 +286,11 @@ static void process_chunk(moono_delay_t *d, const float *p, float bpm, const flo
             v = sat(v);
             ln->aa1 += (v - ln->aa1) * a_bbd[i];                 /* the anti-alias filter: two poles */
             ln->aa2 += (ln->aa1 - ln->aa2) * a_bbd[i];
-            d->buf[i][d->w] = ln->aa2;
+            d->buf[i][d->w] = d->since <= cut ? 0.0f : ln->aa2;
+            if (d->since == cut) {
+                ln->aa1 = ln->aa2 = ln->rec = ln->hp_x = ln->hp_y = ln->tone = ln->env = ln->env_s = ln->dc_x = ln->dc_y = ln->body = ln->lo = ln->thin = 0.0f;
+                memset(ln->ap, 0, sizeof ln->ap); memset(ln->wash, 0, sizeof ln->wash);
+            }
         }
         d->w = (d->w + 1) & (MDLY_LEN - 1);                      /* (wrapped: a float position stays exact) */
         /* the echoes' own ceiling: clear at a normal level, singing at full Feedback stays under

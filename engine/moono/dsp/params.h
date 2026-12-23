@@ -133,7 +133,7 @@
     X(PW2,        "pw2",        "PW 2",        0.5f, NULL)       /* Osc 2's pulse width (2026-12-18); 0.5: what it was fixed at */ \
     X(DLY_TYPE,   "dly_type",   "Delay Type",  0.0f, "Clean,Dub")   /* (2026-12-19) Clean: as it was */ \
     X(SPR_MIX,    "spr_mix",    "Spring",      0.0f, NULL)       /* (2026-12-19) how much goes into the shared spring tanks (moono_spring.h) */ \
-    X(SPR_TYPE,   "spr_type",   "Spring Size", 0.0f, "BIG,SML")  /* ... and which */
+    X(SPR_TYPE,   "spr_type",   "Spring Size", 0.0f, "BIG,SML")  /* ... and which */ \
 
 enum {
 #define X(id, key, name, def, opts) MP_##id,

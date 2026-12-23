@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { nudge } from "../clock.mjs";
-import { KEYS, PARAMS, PRESETS, OPENING, SOURCES, DESTS, preset, valueText, stateText, wire, encode, decode, patch, tempoStep, snapVco, snapStep, stepText } from "../synth.mjs";
+import { WEST_START, KEYS, PARAMS, PRESETS, OPENING, SOURCES, DESTS, preset, valueText, stateText, wire, encode, decode, patch, tempoStep, snapVco, snapStep, stepText } from "../synth.mjs";
 
 async function engine() {
     const { instance } = await WebAssembly.instantiate(fs.readFileSync(new URL("../dromo.wasm", import.meta.url)), { wasi_snapshot_preview1: { clock_time_get: () => 0 } });
@@ -44,7 +44,7 @@ test("a link brings the sound back, and a bad one is refused", () => {
         assert.deepEqual(b.cables, a.cables); a.pitch.forEach((v, s) => assert.ok(Math.abs(v - b.pitch[s]) < 1e-4));
     });
     for (const x of ["", "abc", "!!", encode(preset(OPENING), 120).slice(4)]) assert.equal(decode(x), null);
-    const wild = decode(btoa("\0\x01" + "\xff".repeat(2 * (KEYS.length + 1 + 24 + SOURCES.length)))).snd;
+    const wild = decode(btoa("\0\x02" + "\xff".repeat(2 * (KEYS.length + 1 + 24 + SOURCES.length)))).snd;
     for (const k of KEYS) { assert.ok(wild.p[k] >= 0); assert.ok(valueText(k, wild.p[k], wild.p)); }
 });
 test("the patch bay: one cable a destination, none where it's already wired", () => {
@@ -84,4 +84,15 @@ test("Kill silences a runaway at once, stopped or under a running clock, and it 
 test("the free tempo's arrows go a BPM at a time", () => {
     let v = 0.5; const a = +valueText("tempo", tempoStep(v, 1), {}); for (let i = 0; i < 10; i++) v = tempoStep(v, 1);
     assert.equal(+valueText("tempo", v, {}), a + 9); assert.equal(tempoStep(1, 1), 1); assert.equal(tempoStep(0, -1), 0);
+});
+test("the West voice: its presets differ from Classic's, a link from before it still opens", async () => {
+    const e = await engine(), i = PRESETS.indexOf("West Pluck"), snd = preset(i);
+    assert.equal(snd.p.dwest, 1); assert.ok(Object.keys(WEST_START).every((k) => KEYS.includes(k)));
+    const play = (s) => { e.set("state", stateText(s)); e.peak(0.05, 0); e.set("df_strike", "0 1"); let sum = 0; for (let n = 0; n < 0.3 * 44100 / 128; n++) { e.x.web_render(128, 120, 0); for (const v of new Float32Array(e.x.memory.buffer, e.x.web_out(), 256)) sum += v * v; } return sum; };
+    const west = play(snd), classic = play({ ...snd, p: { ...snd.p, dwest: 0 } });
+    assert.ok(west > 0 && classic > 0 && Math.abs(west - classic) / Math.max(west, classic) > 0.1, `${west} ${classic}`);
+    const old = preset(OPENING), V1 = KEYS.slice(0, KEYS.indexOf("dwest"));
+    const n = [1, 1200, ...V1.map((k) => Math.round(PARAMS[k][1] === "enum" ? old.p[k] : old.p[k] * 10000)), ...old.pitch.map((v) => Math.round(v * 10000)), ...old.vel.map((v) => Math.round(v * 10000)), ...old.mute, ...old.cables.map((d) => d + 1)];
+    let b = ""; for (const x of n) b += String.fromCharCode(x >> 8, x & 255);
+    const got = decode(btoa(b)); assert.ok(got); assert.equal(got.snd.p.dwest, 0); for (const k of V1) assert.ok(Math.abs(got.snd.p[k] - old.p[k]) < 1e-4, k);
 });

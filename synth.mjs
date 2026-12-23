@@ -10,6 +10,7 @@ const NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
 const hz = (h) => (h >= 1000 ? fix(h / 1000, 1) + " kHz" : h < 10 ? fix(h, 1) + " Hz" : Math.round(h) + " Hz");
 const secs = (s) => (s < 1 ? Math.round(s * 1000) + " ms" : fix(s, 1) + " s");
 const amount = (v) => fix(v * 10, 1);
+const pct = (v) => Math.round(v * 100) + "%";
 const twoWay = (v) => { const x = (v - 0.5) * 10; return Math.abs(x) < 0.05 ? "0" : (x > 0 ? "+" : "") + fix(x, 1); };
 /* a frequency's note, when it is on one (within 5 cents) */
 export function noteOf(h) {
@@ -74,19 +75,38 @@ export const PARAMS = {
     dly_type: ["Type", "enum", 1, ["Clean", "Dub"]],
     spr_mix: ["Spring", "dial", 0, amount],
     spr_type: ["Size", "enum", 0, ["Big", "Small"]],
+    /* the West voice's own (added after the rest: KEYS' order is the share links') */
+    dwest: ["Voice", "enum", 0, ["Classic", "West"]],
+    timbre: ["Wavefold", "dial", 0.15, pct],
+    wavemix: ["Fold blend", "dial", 0, pct],
+    waveshape: ["Wave", "enum", 0, ["Triangle", "Square", "Pulse"]],
+    w_cfine: ["Fine", "bip", 0.5, (v) => { const c = Math.round((v - 0.5) * 200); return (c > 0 ? "+" : "") + c + " ct"; }],
+    fmam: ["Mod type", "enum", 0, ["FM", "AM"]],
+    modwave: ["Mod wave", "enum", 0, ["Triangle", "Square", "Saw"]],
+    lpg: ["Gate mode", "enum", 1, ["Low-pass", "Combo", "VCA"]],
+    vactrol: ["Vactrol", "enum", 0, ["Fast", "Medium", "Slow"]],
+    dw_body: ["Body", "dial", 0, pct],
+    dw_absb: ["Absorb", "dial", 0.4, pct],
 };
+/* the West voice: what the shared knobs are called there, and how a few read */
+export const WEST_NAMES = { vco1_freq: "Pitch", vco1_eg: "Pitch env", vco_decay: "Pitch decay", vco1_lvl: "Level", vco2_eg: "Fold env", vcf_decay: "Fold decay",
+    fm: "Mod amount", vco2_freq: "Mod pitch", noise: "Noise", cutoff: "Gate at rest", vcf_mod: "Noise into gate", vca_decay: "Decay", vca_attack: "Attack" };
+const WEST_TEXT = { cutoff: pct };
+/* to West: a struck start, as the Move's (the gate shut at rest, Combo, the vactrol fast, a little fold and its envelope) */
+export const WEST_START = { cutoff: 0, res: 0, dw_body: 0, dw_absb: 0.4, vca_decay: 0.15, lpg: 1, vactrol: 0, timbre: 0.15, vco2_eg: 0.75, wavemix: 0, waveshape: 0, fmam: 0 };
+export const isWest = (p) => p.dwest === 1;
 export const KEYS = Object.keys(PARAMS);
 export const isSwitch = (key) => PARAMS[key][1] === "enum";
 const isFx = (key) => /^(dly|spr)_/.test(key);
 export function valueText(key, v, p) {
-    const t = PARAMS[key][3];
+    const t = (p && isWest(p) && WEST_TEXT[key]) || PARAMS[key][3];
     return Array.isArray(t) ? t[clamp(Math.round(v), 0, t.length - 1)] : t(v, p);
 }
 /* where a double-click puts a knob: a two-way one at zero, the rest as they start */
 export const resetValue = (key) => (PARAMS[key][1] === "bip" ? 0.5 : PARAMS[key][2]);
 /* nothing comes through: a level at 0, an envelope amount in the middle */
 export function isOff(key, v) {
-    if (["fm", "noise", "vco1_lvl", "vco2_lvl", "vcf_mod", "res", "volume", "lfo_amt", "drive", "dly_mix", "dly_fdbk", "spr_mix", "swing"].includes(key)) return v <= 0.001;
+    if (["fm", "noise", "vco1_lvl", "vco2_lvl", "vcf_mod", "res", "volume", "dw_body", "timbre", "wavemix", "lfo_amt", "drive", "dly_mix", "dly_fdbk", "spr_mix", "swing"].includes(key)) return v <= 0.001;
     return /_eg$/.test(key) && Math.abs(v - 0.5) < 0.005;
 }
 /* controls the chosen clock doesn't use */
@@ -211,6 +231,15 @@ const PRESET_LIST = [
     { name: "Drone", p: { volume: 0.89, drive: 0.25, clock: 1, tempo: 1, vco1_freq: 0.3509, vco1_eg: 0.5832, vco2_freq: 0.6021, vco2_eg: 0.5031, vco2_wave: 0, vco2_lvl: 0.2952,
         vco_decay: 0, cutoff: 0.5, vcf_decay: 0.2, vca_decay: 0.38, dly_mix: 0.5455, spr_mix: 0.6089 },
       knobs: [0.5, 0.5, 0.5, 0.5455, 0.4784, 0.5, 0.5, 0.5], vel: [0.6755, 0.2161, 0.5762, 0.6232, 0.5484, 0.5921, 0.5917, 0.5] },
+    /* the West voice: a struck, folded voice through a low-pass gate */
+    { name: "West Pluck", p: { dwest: 1, cutoff: 0, res: 0, lpg: 1, vactrol: 0, timbre: 0.3, vco2_eg: 0.75, vcf_decay: 0.25, vca_decay: 0.3, vco1_freq: 0.5, vco1_eg: 0.5,
+        vco1_lvl: 0.9, volume: 0.8, spr_mix: 0.3 }, pitch: [0, 0, 0.5833, 0, 1, 0, 0.25, 0.4167], vel: [1, 0.6, 0.85, 0.6, 1, 0.55, 0.8, 0.7] },
+    { name: "West Body", p: { dwest: 1, cutoff: 0, res: 0, lpg: 1, vactrol: 1, timbre: 0.2, vco2_eg: 0.7, vcf_decay: 0.2, vca_decay: 0.35, vco1_freq: 0.42, vco1_eg: 0.55,
+        vco_decay: 0.15, vco1_lvl: 0.9, dw_body: 0.7, dw_absb: 0.3, volume: 0.8 }, pitch: [0, 0.5833, 0, 0.25, 1, 0, 0.4167, 0.5833], vel: [1, 0.5, 0.8, 0.6, 0.9, 0.5, 0.7, 0.6] },
+    { name: "West Fold Bass", p: { dwest: 1, cutoff: 0.05, res: 0, lpg: 0, vactrol: 1, timbre: 0.55, vco2_eg: 0.8, vcf_decay: 0.3, vca_decay: 0.4, vco1_freq: 0.33, vco1_eg: 0.5,
+        vco1_lvl: 0.95, fm: 0.15, vco2_freq: 0.43, drive: 0.15, volume: 0.75 }, pitch: [0, 0, 1, 0, 0.25, 0, 0.8333, 0.5833], vel: [1, 0.6, 0.9, 0.5, 0.85, 0.6, 0.8, 0.7] },
+    { name: "West Metal", p: { dwest: 1, cutoff: 0, res: 0, lpg: 1, vactrol: 0, timbre: 0.8, vco2_eg: 0.6, vcf_decay: 0.15, vca_decay: 0.25, vco1_freq: 0.6, vco1_eg: 0.5,
+        vco1_lvl: 0.9, fm: 0.45, vco2_freq: 0.71, seq_pmod: 1, noise: 0.15, vcf_mod: 0.4, volume: 0.75, dly_mix: 0.25, dly_type: 0 }, pitch: [0, 0.25, 0, 0.5, 0, 0.25, 0.75, 0], vel: [1, 0.5, 0.7, 0.6, 0.9, 0.5, 0.8, 0.6] },
 ];
 export const PRESETS = PRESET_LIST.map((x) => x.name);
 export const OPENING = PRESETS.indexOf("Kick");      /* the sound the page opens with */
@@ -242,7 +271,8 @@ export function stateText(snd) {
 
 /* ---- share links: every value in two bytes, then the tempo, as URL-safe base64. KEYS' order is part of the
  * format: new controls need a new version ---- */
-const VERSION = 1, COUNT = 2 + KEYS.length + 24 + SOURCES.length;
+const VERSION = 2, V1_KEYS = KEYS.slice(0, KEYS.indexOf("dwest"));   /* (version 1: before the West voice) */
+const count = (keys) => 2 + keys.length + 24 + SOURCES.length;
 export function encode(snd, bpm) {
     const n = [VERSION, Math.round(bpm * 10), ...KEYS.map((k) => Math.round(isSwitch(k) ? snd.p[k] : snd.p[k] * 10000)),
         ...snd.pitch.map((v) => Math.round(v * 10000)), ...snd.vel.map((v) => Math.round(v * 10000)), ...snd.mute, ...snd.cables.map((d) => d + 1)];
@@ -252,12 +282,13 @@ export function encode(snd, bpm) {
 /* { snd, bpm }, or null when it isn't one of ours; every value held to its range */
 export function decode(text) {
     let s; try { s = atob(text.replace(/-/g, "+").replace(/_/g, "/")); } catch { return null; }
-    if (s.length !== 2 * COUNT) return null;
     let at = 0; const next = () => { const x = s.charCodeAt(at) * 256 + s.charCodeAt(at + 1); at += 2; return x; };
     const knob = () => clamp(next() / 10000), row = (f) => Array.from({ length: 8 }, f);
-    if (next() !== VERSION) return null;
+    const version = next(), keys = version === 1 ? V1_KEYS : version === VERSION ? KEYS : null;
+    if (!keys || s.length !== 2 * count(keys)) return null;
     const bpm = clamp(next() / 10, 40, 300), p = {};
-    for (const k of KEYS) p[k] = isSwitch(k) ? clamp(next(), 0, PARAMS[k][3].length - 1) : knob();
+    for (const k of KEYS) p[k] = PARAMS[k][2];
+    for (const k of keys) p[k] = isSwitch(k) ? clamp(next(), 0, PARAMS[k][3].length - 1) : knob();
     const pitch = row(knob), vel = row(knob), mute = row(() => (next() ? 1 : 0));
     let cables = Array(SOURCES.length).fill(-1);
     for (let i = 0; i < SOURCES.length; i++) { const d = next() - 1; if (d >= 0 && d < DESTS.length) cables = patch(cables, i, d); }
