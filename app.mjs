@@ -428,7 +428,7 @@ for (const [name, colour, keys] of GROUPS) {
 /* the voice, at the top: Classic or West */
 for (const b of document.querySelectorAll("#voice button")) {
     b.title = b.dataset.v === "1" ? "West: a folded oscillator struck through a low-pass gate" : "Classic: the DFAM's voice";
-    b.onclick = () => { change("dwest", +b.dataset.v); showNow("Voice", PARAMS.dwest[3][snd.p.dwest]); doneNow(); };
+    b.onclick = () => { change("dwest", b.getAttribute("aria-pressed") === "true" ? 1 - +b.dataset.v : +b.dataset.v);   /* (the lit one: the other; a narrow phone shows only it) */ showNow("Voice", PARAMS.dwest[3][snd.p.dwest]); doneNow(); };
     draws.push(() => b.setAttribute("aria-pressed", String(+b.dataset.v === (isWest(snd.p) ? 1 : 0))));
 }
 buildSteps(); buildBay();
@@ -444,6 +444,9 @@ const dial = $("dial"), dialAria = dragged(dial, { name: "Tempo", text: () => bp
     snap: (v) => { tenths = true; return v; }, arrow: (v, by) => v + by / BPM_SPAN,
     set: (v) => { const x = BPM_LOW + v * BPM_SPAN, fine = tenths; tenths = false; if (!daw) { setBpm(fine ? x : Math.round(x)); edited(); } } });
 dial.querySelector(".t").setAttribute("d", arc(0, 1));
+/* a phone: the number is in the knob; a tap there (no drag) types a tempo */
+{ let from = null; dial.addEventListener("pointerdown", (e) => { from = [e.clientX, e.clientY]; });
+  dial.addEventListener("pointerup", (e) => { if (paged() && from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) < 6 && !$("bpm").disabled) $("bpm").focus(); from = null; }); }
 function showBpm() {
     const f = clamp((bpm - BPM_LOW) / BPM_SPAN); $("bpm").value = bpm;
     dial.querySelector(".v").setAttribute("d", f > 0.002 ? arc(0, f) : ""); dial.querySelector(".p").setAttribute("d", `M ${point(f, 7)} L ${point(f, 14)}`); dialAria();
