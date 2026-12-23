@@ -71,8 +71,10 @@ header :disabled { opacity: .55; cursor: default; }
 .knob .name, .switch .name { font-size: 12px; color: var(--soft); white-space: nowrap; }
 .knob .val { font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .knob.off .val { color: var(--soft); }
-h2 .voice { margin-left: 10px; padding: 3px 10px; font-size: 12px; font-weight: 700; border-radius: 999px; }
-h2 .voice[aria-pressed=true] { background: var(--fold); border-color: var(--fold); color: var(--dark); }
+#voice { display: flex; border: 1px solid #4a5153; border-radius: 999px; padding: 3px; gap: 3px; background: #0c0e0f; }
+#voice button { border: 0; border-radius: 999px; padding: 6px 14px; font-weight: 700; color: var(--soft); background: none; }
+#voice [data-v="0"][aria-pressed=true] { background: var(--vco1); color: var(--dark); }
+#voice [data-v="1"][aria-pressed=true] { background: var(--fold); color: var(--dark); }
 h2 small { margin-left: 10px; font-size: 12px; font-weight: 400; color: var(--soft); }
 .shift .notes .val, .shift .notes.read { color: var(--dark); background: var(--pitch); border-radius: 4px; }
 .shift h2 small { color: var(--pitch); }
@@ -165,3 +167,6 @@ footer a { color: inherit; }
 #menubody * { touch-action: pan-y; } #closemenu { align-self: flex-end; margin: 10px; height: 44px; font-weight: 700; } #menubody button { min-height: 44px; }
 #menubody label { font-size: 14px !important; gap: 8px !important; } #menubody footer { padding-top: 8px; }
 @media (prefers-reduced-motion: no-preference) { .pad { transition: background .12s; } .pad.now { transition: none; } }
+/* a phone: the voice at the start of the second row, beside what's being moved */
+.paged #voicefield { grid-row: 2; grid-column: 1; } .paged #voicefield .lab { display: none; } .paged #now { grid-column: 2 / -2; }
+.paged #voice { height: 40px; width: 100%; } .paged #voice button { flex: 1; height: 32px; padding: 0 4px; font-size: 13px; }

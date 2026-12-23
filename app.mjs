@@ -410,12 +410,7 @@ const spots = (g, cols, items, group, west) => {
 FACE.forEach(([title, colour, cols, items], i) => {
     const g = el("section", "part", $("face")); g.style.setProperty("--c", `var(--${colour})`); g.style.setProperty("--n", cols);
     const h = el("h2", "", g), name = el("span", "", h, title);
-    if (title === "Oscillators") {   /* the voice: Classic or West */
-        const v = el("button", "voice", h); v.title = "Classic: the DFAM's voice. West: a folded oscillator through a low-pass gate";
-        v.onclick = () => { change("dwest", snd.p.dwest ? 0 : 1); showNow("Voice", PARAMS.dwest[3][snd.p.dwest]); doneNow(); };
-        draws.push(() => { v.textContent = isWest(snd.p) ? "West" : "Classic"; v.setAttribute("aria-label", "Voice: " + v.textContent); v.setAttribute("aria-pressed", isWest(snd.p)); });
-        el("small", "", h, "Shift + pitch moves by notes");
-    }
+    if (title === "Oscillators") el("small", "", h, "Shift + pitch moves by notes");
     const classic = spots(g, cols, items, title), w = WEST_FACE[i];
     const west = w && spots(g, w[1], w[2], w[0], true);
     draws.push(() => {
@@ -429,6 +424,12 @@ for (const [name, colour, keys] of GROUPS) {
     const g = el("section", "group", $("panel")); g.style.setProperty("--c", `var(--${colour})`); el("h2", "", g, name);
     const c = el("div", "controls", g);
     for (const key of keys) (isSwitch(key) ? choice : knob)(c, key, name);
+}
+/* the voice, at the top: Classic or West */
+for (const b of document.querySelectorAll("#voice button")) {
+    b.title = b.dataset.v === "1" ? "West: a folded oscillator struck through a low-pass gate" : "Classic: the DFAM's voice";
+    b.onclick = () => { change("dwest", +b.dataset.v); showNow("Voice", PARAMS.dwest[3][snd.p.dwest]); doneNow(); };
+    draws.push(() => b.setAttribute("aria-pressed", String(+b.dataset.v === (isWest(snd.p) ? 1 : 0))));
 }
 buildSteps(); buildBay();
 new ResizeObserver(placeHead).observe($("steps"));
