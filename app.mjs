@@ -24,7 +24,7 @@ const WEST_FACE = [   /* (as the Move's OSC page: the main osc, a sine, its fold
         ["timbre", "", "vco1"], ["vco2_eg", "", "vco1"], ["vcf_decay", "", "fold"], null, ["noise", "", "plain"],
         ["fm", "", "vco2"], ["fmam", "", "vco2"], ["vco2_freq", "", "vco2"], ["modwave", "", "vco2"], ["dw_meg", "", "vco2"]]],
     null,
-    ["Gate", 3, [["cutoff"], ["lpg"], ["vactrol"], ["vcf_mod"], ["dw_body", "", "body"], ["dw_absb", "", "body"]]],
+    ["Gate", 3, [["cutoff"], ["dw_lcv"], ["vcf_mod"], ["lpg"], ["vactrol"], null, ["dw_body", "", "body"], ["dw_absb", "", "body"], null]],   /* (Gate CV amount: a cable into Gate at rest, as the Move's cvLP) */
     null,
 ];
 /* what the DFAM hasn't: under the steps */

@@ -89,6 +89,7 @@ export const PARAMS = {
     dw_absb: ["Damping", "dial", 0.4, pct],
     /* (share links version 3) */
     dw_meg: ["Mod env", "bip", 0.5, (v) => { const x = Math.round((v - 0.5) * 200); return (x > 0 ? "+" : "") + x + "%"; }],
+    dw_lcv: ["Gate CV amount", "bip", 0.7, (v) => { const x = Math.round((v - 0.5) * 200); return (x > 0 ? "+" : "") + x + "%"; }],   /* (version 4) */
 };
 /* the West voice: what the shared knobs are called there, and how a few read */
 export const WEST_NAMES = { vco1_freq: "Pitch", vco1_eg: "Pitch env", vco_decay: "Pitch decay", vco1_lvl: "Level", vco2_eg: "Fold env", vcf_decay: "Fold + mod decay",
@@ -108,7 +109,7 @@ export function valueText(key, v, p) {
 export const resetValue = (key) => (PARAMS[key][1] === "bip" ? 0.5 : PARAMS[key][2]);
 /* nothing comes through: a level at 0, an envelope amount in the middle */
 export function isOff(key, v) {
-    if (key === "dw_meg") return Math.abs(v - 0.5) < 0.005;
+    if (key === "dw_meg" || key === "dw_lcv") return Math.abs(v - 0.5) < 0.005;
     if (["fm", "noise", "vco1_lvl", "vco2_lvl", "vcf_mod", "res", "volume", "dw_body", "timbre", "wavemix", "lfo_amt", "drive", "dly_mix", "dly_fdbk", "spr_mix", "swing"].includes(key)) return v <= 0.001;
     return /_eg$/.test(key) && Math.abs(v - 0.5) < 0.005;
 }
@@ -292,7 +293,7 @@ export function stateText(snd) {
 
 /* ---- share links: every value in two bytes, then the tempo, as URL-safe base64. KEYS' order is part of the
  * format: new controls need a new version ---- */
-const VERSION = 3, V1_KEYS = KEYS.slice(0, KEYS.indexOf("dwest")), V2_KEYS = KEYS.slice(0, KEYS.indexOf("dw_meg"));   /* (version 1: before the West voice; 2: before its mod env) */
+const VERSION = 4, V1_KEYS = KEYS.slice(0, KEYS.indexOf("dwest")), V2_KEYS = KEYS.slice(0, KEYS.indexOf("dw_meg")), V3_KEYS = KEYS.slice(0, KEYS.indexOf("dw_lcv"));   /* (version 1: before the West voice; 2: before its mod env) */
 const count = (keys) => 2 + keys.length + 24 + SOURCES.length;
 export function encode(snd, bpm) {
     const n = [VERSION, Math.round(bpm * 10), ...KEYS.map((k) => Math.round(isSwitch(k) ? snd.p[k] : snd.p[k] * 10000)),
@@ -305,7 +306,7 @@ export function decode(text) {
     let s; try { s = atob(text.replace(/-/g, "+").replace(/_/g, "/")); } catch { return null; }
     let at = 0; const next = () => { const x = s.charCodeAt(at) * 256 + s.charCodeAt(at + 1); at += 2; return x; };
     const knob = () => clamp(next() / 10000), row = (f) => Array.from({ length: 8 }, f);
-    const version = next(), keys = version === 1 ? V1_KEYS : version === 2 ? V2_KEYS : version === VERSION ? KEYS : null;
+    const version = next(), keys = version === 1 ? V1_KEYS : version === 2 ? V2_KEYS : version === 3 ? V3_KEYS : version === VERSION ? KEYS : null;
     if (!keys || s.length !== 2 * count(keys)) return null;
     const bpm = clamp(next() / 10, 40, 300), p = {};
     for (const k of KEYS) p[k] = PARAMS[k][2];

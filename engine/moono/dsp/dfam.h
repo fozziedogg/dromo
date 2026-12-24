@@ -72,7 +72,8 @@ enum {
                                            * BODY a short delay tuned to the note, its loop darkened by ABSB) */
     DF_DWEST,                            /* (Bongo: STAGES on SYNC, Play: 0 from the song's place (stage 1 on its start), 1 on from where it stopped) */                /* (Bongo: STAGES into a pitch (mTUN, cTUN) quantized, 0 Off 1 Chromatic 2 Scale;
                                            * the song's scale, its notes a 12-bit mask over C..B (seque's, sent)) */
-    DF_DW_MEG,                            /* (Dromo WEST's mEG: the fold's EG (wDEC's) into the FM amount, bipolar, 0.5 none: a bell's clang fading) */
+    DF_DW_MEG,
+    DF_DW_LCV,                            /* (Dromo WEST's mEG: the fold's EG (wDEC's) into the FM amount, bipolar, 0.5 none: a bell's clang fading) */
     DF_COUNT
 };
 #define DFAM_NDIVS 7                      /* 1/4, 1/8, 1/16, 1/32, 1/8T, 1/16T, 1/32T */

@@ -147,7 +147,7 @@ void dfam_defaults(float *p) {
         [DF_VCF_MODE] = 0.0f, [DF_VCA_ATTACK] = 0.0f, [DF_VCA_DECAY] = 0.4f, [DF_VOLUME] = 0.95f,
         [DF_TEMPO] = 0.5f, [DF_CLOCK] = 0.0f, [DF_DIV] = 2.0f, [DF_LOOP] = 1.0f, [DF_RANGE] = 5.0f / 9.0f, [DF_SWING] = 0.0f, [DF_DRIVE] = 0.0f,
         [DF_LFO_WAVE] = 0.0f, [DF_LFO_RATE] = 0.5f, [DF_LFO_SYNC] = 0.0f, [DF_LFO_AMT] = 0.5f,
-        [DF_WEST] = 0.0f, [DF_TIMBRE] = 0.0f, [DF_SYMMETRY] = 0.5f, [DF_FMAM] = 0.0f, [DF_LPG] = 1.0f, [DF_VACTROL] = 1.0f, [DF_DW_MEG] = 0.5f,
+        [DF_WEST] = 0.0f, [DF_TIMBRE] = 0.0f, [DF_SYMMETRY] = 0.5f, [DF_FMAM] = 0.0f, [DF_LPG] = 1.0f, [DF_VACTROL] = 1.0f, [DF_DW_MEG] = 0.5f, [DF_DW_LCV] = 0.7f,
         [DF_WAVESHAPE] = 2.0f, [DF_WAVEMIX] = 0.0f, [DF_MODWAVE] = 0.0f,
         [DF_W_ATTACK] = 1.0f, [DF_W_SUSTAIN] = 1.0f, [DF_W_DECAY] = 1.0f, [DF_W_ENVMODE] = 1.0f,
         [DF_W_G2LVL] = 0.0f, [DF_W_G2CV] = 0.5f, [DF_W_G2MODE] = 1.0f, [DF_W_G2SRC] = 0.0f, [DF_W_G2VAC] = 1.0f, [DF_W_MRANGE] = 0.0f,
@@ -1221,7 +1221,7 @@ void dfam_process(dfam_t *d, float bpm, double beat, int playing, float *out, in
                 d->nz[3] += nz_top2 * (d->nz[2] - d->nz[3]);
                 const float mix = l1 * o1 + lnz * (fbk ? FB_GAIN * d->fb_y : ext ? 0.2f * in[DFI_EXT] : NZ_G * d->nz[3]);
                 const float strike = d->e_vca * d->eg_v[2];
-                const float gc = W_G1_K * (p[DF_CUTOFF] + (src[DFI_LPG] >= 0 ? 0.2f * in[DFI_LPG] : 0.0f) + W_ENV_K * strike);   /* (LPG's cable: the gate at rest moved) */
+                const float gc = W_G1_K * (p[DF_CUTOFF] + (src[DFI_LPG] >= 0 ? bip(p[DF_DW_LCV]) * 0.2f * in[DFI_LPG] : 0.0f) + W_ENV_K * strike);   /* (LPG's cable: the gate at rest moved) */
                 /* nMDf: after the vactrol, on the gate's poles in
                  * octaves as CLASSIC's on the ladder (noise, or VCF MOD's cable); VCA (no poles): on its level */
                 const float nmod = vmod ? modc * 0.2f * in[DFI_VCF_MOD] : modf * nz;

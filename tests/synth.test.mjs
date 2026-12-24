@@ -44,7 +44,7 @@ test("a link brings the sound back, and a bad one is refused", () => {
         assert.deepEqual(b.cables, a.cables); a.pitch.forEach((v, s) => assert.ok(Math.abs(v - b.pitch[s]) < 1e-4));
     });
     for (const x of ["", "abc", "!!", encode(preset(OPENING), 120).slice(4)]) assert.equal(decode(x), null);
-    const wild = decode(btoa("\0\x03" + "\xff".repeat(2 * (KEYS.length + 1 + 24 + SOURCES.length)))).snd;
+    const wild = decode(btoa("\0\x04" + "\xff".repeat(2 * (KEYS.length + 1 + 24 + SOURCES.length)))).snd;
     for (const k of KEYS) { assert.ok(wild.p[k] >= 0); assert.ok(valueText(k, wild.p[k], wild.p)); }
 });
 test("the patch bay: one cable a destination, none where it's already wired", () => {
