@@ -72,6 +72,7 @@ enum {
                                            * BODY a short delay tuned to the note, its loop darkened by ABSB) */
     DF_DWEST,                            /* (Bongo: STAGES on SYNC, Play: 0 from the song's place (stage 1 on its start), 1 on from where it stopped) */                /* (Bongo: STAGES into a pitch (mTUN, cTUN) quantized, 0 Off 1 Chromatic 2 Scale;
                                            * the song's scale, its notes a 12-bit mask over C..B (seque's, sent)) */
+    DF_DW_MEG,                            /* (Dromo WEST's mEG: the fold's EG (wDEC's) into the FM amount, bipolar, 0.5 none: a bell's clang fading) */
     DF_COUNT
 };
 #define DFAM_NDIVS 7                      /* 1/4, 1/8, 1/16, 1/32, 1/8T, 1/16T, 1/32T */
@@ -83,7 +84,7 @@ enum {
 enum { DFO_VCA, DFO_VCA_EG, DFO_VCF_EG, DFO_VCO_EG, DFO_VCO1, DFO_VCO2, DFO_TRIG, DFO_VEL, DFO_PITCH, DFO_LFO, DFO_COUNT };
 enum { DFI_TRIG, DFI_VCA_CV, DFI_VEL, DFI_VCA_DECAY, DFI_EXT, DFI_VCF_DECAY, DFI_NOISE, DFI_VCO_DECAY, DFI_VCF_MOD,
        DFI_VCO1_CV, DFI_FM, DFI_VCO2_CV, DFI_TEMPO, DFI_RUN, DFI_ADV,
-       DFI_DRIVE, DFI_DLY, DFI_TIMBRE, DFI_COUNT };   /* (TIMBRE: West's fold, 5 V the whole knob) */       /* (ours: DRIVE, full at 5 V over its knob, and the delay's send: dfam_send) */
+       DFI_DRIVE, DFI_DLY, DFI_TIMBRE, DFI_MEG, DFI_BODY, DFI_LPG, DFI_COUNT };   /* (TIMBRE: West's fold, 5 V the whole knob) */       /* (ours: DRIVE, full at 5 V over its knob, and the delay's send: dfam_send) */
 
 typedef struct {
     float sr, sr2;                        /* the host's rate; twice it, where the voice runs */

@@ -1,5 +1,6 @@
 /* The page: the steps, the panel and the patch bay, over the engine in worklet.js. The sound lives here
  * (snd) and is sent on; the audio starts with the first Play or strike, as browsers ask. */
+import { destsOf, WEST_DEST_NAMES, WEST_SOURCE_NAMES } from "./synth.mjs";
 import { PARAMS, WEST_NAMES, WEST_START, isWest, PRESETS, OPENING, SOURCES, DESTS, preset, valueText, resetValue, isOff, isIdle, isSwitch, stepText, snapVco, snapStep, tempoStep, canPatch, patch, wire, stateText, encode, decode } from "./synth.mjs";
 import { createClock } from "./clock.mjs";
 import { countVisit } from "./count.mjs";
@@ -18,10 +19,10 @@ const FACE = [
     ["Amp", "amp", 3, [["vca_attack"], "kill", ["volume", "", "plain"], ["vca_decay"], null, ["drive"]]],
 ];
 /* the West voice's face, section by section (null: the classic one stays): the note, its fold, the modulator; the gate */
-const WEST_FACE = [
-    ["Oscillators", 5, [["vco1_freq", "", "vco1"], ["vco1_eg", "", "vco1"], ["vco_decay", "", "pitch"], ["waveshape", "", "vco1"], ["w_cfine", "", "vco1"],
-        ["timbre", "", "fold"], ["vco2_eg", "", "fold"], ["vcf_decay", "", "fold"], ["wavemix", "", "fold"], ["vco1_lvl", "", "plain"],
-        ["fm", "", "vco2"], ["fmam", "", "vco2"], ["vco2_freq", "", "vco2"], ["modwave", "", "vco2"], ["noise", "", "plain"]]],
+const WEST_FACE = [   /* (as the Move's OSC page: the main osc, a sine, its fold the wave's shape; the modulator) */
+    ["Oscillators", 5, [["vco1_lvl", "", "vco1"], ["vco1_freq", "", "vco1"], ["w_cfine", "", "vco1"], ["vco1_eg", "", "vco1"], ["vco_decay", "", "vco1"],
+        ["timbre", "", "vco1"], ["vco2_eg", "", "vco1"], ["vcf_decay", "", "fold"], null, ["noise", "", "plain"],
+        ["fm", "", "vco2"], ["fmam", "", "vco2"], ["vco2_freq", "", "vco2"], ["modwave", "", "vco2"], ["dw_meg", "", "vco2"]]],
     null,
     ["Gate", 3, [["cutoff"], ["lpg"], ["vactrol"], ["vcf_mod"], ["dw_body", "", "body"], ["dw_absb", "", "body"]]],
     null,
@@ -193,7 +194,8 @@ function dragged(x, { get, set, reset, name, text, travel, snap, arrow, grab = x
 const point = (v, r) => { const a = (135 + 270 * v) * Math.PI / 180; return `${(28 + r * Math.cos(a)).toFixed(2)} ${(28 + r * Math.sin(a)).toFixed(2)}`; };
 const arc = (a, b) => `M ${point(a, 23)} A 23 23 0 ${(b - a) * 270 > 180 ? 1 : 0} 1 ${point(b, 23)}`;
 function change(key, v) {
-    if (key === "dwest" && v === 1 && snd.p.dwest !== 1) for (const [k, x] of Object.entries(WEST_START)) { snd.p[k] = x; send(...wire(k, x)); }   /* (to West: struck, as the Move) */
+    if (key === "dwest" && v === 1 && snd.p.dwest !== 1) for (const [k, x] of Object.entries(WEST_START)) { snd.p[k] = x; send(...wire(k, x)); }   /* (to West: its Init, as the Move) */
+    if (key === "dwest" && v !== snd.p.dwest) { const to = destsOf({ dwest: v }); snd.cables.forEach((d, s) => { if (d >= 0 && !to.includes(d)) { snd.cables[s] = -1; send("df_c" + s, "-1"); } }); }   /* (a socket the other voice hasn't: its cable out) */
     snd.p[key] = v; send(...wire(key, v)); edited(); redraw();
 }
 /* (a control names its VCO where the section doesn't) */
@@ -273,7 +275,7 @@ function aim(d) { target = d; dstEls.forEach((x, i) => x.classList.toggle("aim",
 /* the socket a cable let go here goes into: the closest within reach, or -1 */
 function nearest(s, x, y) {
     let best = -1, reach = 44;
-    dstEls.forEach((j, d) => { const r = j.querySelector("b").getBoundingClientRect(), m = Math.hypot(r.x + r.width / 2 - x, r.y + r.height / 2 - y); if (m < reach && canPatch(s, d)) { best = d; reach = m; } });
+    dstEls.forEach((j, d) => { const r = j.querySelector("b").getBoundingClientRect(), m = Math.hypot(r.x + r.width / 2 - x, r.y + r.height / 2 - y); if (!j.hidden && m < reach && canPatch(s, d)) { best = d; reach = m; } });
     return best;
 }
 function plug(s, d) {
@@ -301,7 +303,8 @@ function drawCables() {
 }
 function buildBay() {
     SOURCES.forEach((name, s) => {
-        const x = el("button", "jack", $("sources")); el("b", "", x); el("span", "", x, name); x.style.setProperty("--c", SOURCE_COLOURS[s]); srcEls.push(x);
+        const x = el("button", "jack", $("sources")); el("b", "", x); const label = el("span", "", x, name); x.style.setProperty("--c", SOURCE_COLOURS[s]); srcEls.push(x);
+        draws.push(() => { label.textContent = (isWest(snd.p) && WEST_SOURCE_NAMES[s]) || name; });
         /* a drag: the cable follows, and jumps to the nearest socket it can go in; let go anywhere else, it's gone */
         let from = null, was = false, moved = false; let finger = false, ring = true;
         const end = (plugIt) => {
@@ -325,7 +328,8 @@ function buildBay() {
         draws.push(() => { const d = snd.cables[s]; x.setAttribute("aria-label", `Source ${name}` + (d >= 0 ? `, into ${DESTS[d]}` : "")); });
     });
     DESTS.forEach((name, d) => {
-        const x = el("button", "jack", $("dests")); el("b", "", x); el("span", "", x, name); dstEls.push(x);
+        const x = el("button", "jack", $("dests")); el("b", "", x); const label = el("span", "", x, name); dstEls.push(x);
+        draws.push(() => { const list = destsOf(snd.p), at = list.indexOf(d); x.hidden = at < 0; x.style.order = String(at); label.textContent = (isWest(snd.p) && WEST_DEST_NAMES[d]) || name; });
         x.onclick = () => { const s = snd.cables.indexOf(d); if (held >= 0) { if (canPatch(held, d)) plug(held, d); } else if (s >= 0) plug(s, -1); };
         draws.push(() => { const s = snd.cables.indexOf(d); x.style.setProperty("--c", s >= 0 ? SOURCE_COLOURS[s] : "#8b9391"); x.setAttribute("aria-label", `Destination ${name}` + (s >= 0 ? `, from ${SOURCES[s]}` : "")); });
     });

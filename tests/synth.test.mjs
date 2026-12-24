@@ -44,12 +44,12 @@ test("a link brings the sound back, and a bad one is refused", () => {
         assert.deepEqual(b.cables, a.cables); a.pitch.forEach((v, s) => assert.ok(Math.abs(v - b.pitch[s]) < 1e-4));
     });
     for (const x of ["", "abc", "!!", encode(preset(OPENING), 120).slice(4)]) assert.equal(decode(x), null);
-    const wild = decode(btoa("\0\x02" + "\xff".repeat(2 * (KEYS.length + 1 + 24 + SOURCES.length)))).snd;
+    const wild = decode(btoa("\0\x03" + "\xff".repeat(2 * (KEYS.length + 1 + 24 + SOURCES.length)))).snd;
     for (const k of KEYS) { assert.ok(wild.p[k] >= 0); assert.ok(valueText(k, wild.p[k], wild.p)); }
 });
 test("the patch bay: one cable a destination, none where it's already wired", () => {
     let c = Array(SOURCES.length).fill(-1); c = patch(c, 9, 8); c = patch(c, 5, 8);
-    assert.equal(c[9], -1); assert.equal(c[5], 8); assert.deepEqual(patch(c, 6, 0), c); assert.equal(patch(c, 5, -1)[5], -1); assert.equal(DESTS.length, 17);
+    assert.equal(c[9], -1); assert.equal(c[5], 8); assert.deepEqual(patch(c, 6, 0), c); assert.equal(patch(c, 5, -1)[5], -1); assert.equal(DESTS.length, 21);
 });
 test("the presets' text has no blanks", () => { PRESETS.forEach((_, i) => { const { p } = preset(i); for (const k of KEYS) assert.ok(!/undefined|NaN/.test(valueText(k, p[k], p)), k); }); });
 test("Shift lands pitches on notes, one at a time, and stays on one at the ends", () => {
@@ -86,7 +86,7 @@ test("the free tempo's arrows go a BPM at a time", () => {
     assert.equal(+valueText("tempo", v, {}), a + 9); assert.equal(tempoStep(1, 1), 1); assert.equal(tempoStep(0, -1), 0);
 });
 test("the West voice: its presets differ from Classic's, a link from before it still opens", async () => {
-    const e = await engine(), i = PRESETS.indexOf("West Pluck"), snd = preset(i);
+    const e = await engine(), i = PRESETS.indexOf("West Bongo"), snd = preset(i);
     assert.equal(snd.p.dwest, 1); assert.ok(Object.keys(WEST_START).every((k) => KEYS.includes(k)));
     const play = (s) => { e.set("state", stateText(s)); e.peak(0.05, 0); e.set("df_strike", "0 1"); let sum = 0; for (let n = 0; n < 0.3 * 44100 / 128; n++) { e.x.web_render(128, 120, 0); for (const v of new Float32Array(e.x.memory.buffer, e.x.web_out(), 256)) sum += v * v; } return sum; };
     const west = play(snd), classic = play({ ...snd, p: { ...snd.p, dwest: 0 } });

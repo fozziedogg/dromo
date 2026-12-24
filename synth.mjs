@@ -84,16 +84,18 @@ export const PARAMS = {
     fmam: ["Mod type", "enum", 0, ["FM", "AM"]],
     modwave: ["Mod wave", "enum", 0, ["Triangle", "Square", "Saw"]],
     lpg: ["Gate mode", "enum", 1, ["Low-pass", "Combo", "VCA"]],
-    vactrol: ["Vactrol", "enum", 0, ["Fast", "Medium", "Slow"]],
+    vactrol: ["Vactrol", "enum", 0, ["Fast", "Medium", "Slow", "Long"]],
     dw_body: ["Body", "dial", 0, pct],
-    dw_absb: ["Absorb", "dial", 0.4, pct],
+    dw_absb: ["Damping", "dial", 0.4, pct],
+    /* (share links version 3) */
+    dw_meg: ["Mod env", "bip", 0.5, (v) => { const x = Math.round((v - 0.5) * 200); return (x > 0 ? "+" : "") + x + "%"; }],
 };
 /* the West voice: what the shared knobs are called there, and how a few read */
-export const WEST_NAMES = { vco1_freq: "Pitch", vco1_eg: "Pitch env", vco_decay: "Pitch decay", vco1_lvl: "Level", vco2_eg: "Fold env", vcf_decay: "Fold decay",
-    fm: "Mod amount", vco2_freq: "Mod pitch", noise: "Noise", cutoff: "Gate at rest", vcf_mod: "Noise into gate", vca_decay: "Decay", vca_attack: "Attack" };
+export const WEST_NAMES = { vco1_freq: "Pitch", vco1_eg: "Pitch env", vco_decay: "Pitch decay", vco1_lvl: "Level", vco2_eg: "Fold env", vcf_decay: "Fold + mod decay",
+    fm: "Mod level", vco2_freq: "Mod pitch", noise: "Noise", cutoff: "Gate at rest", vcf_mod: "Noise into gate", vca_decay: "Decay", vca_attack: "Attack" };
 const WEST_TEXT = { cutoff: pct };
-/* to West: a struck start, as the Move's (the gate shut at rest, Combo, the vactrol fast, a little fold and its envelope) */
-export const WEST_START = { cutoff: 0, res: 0, dw_body: 0, dw_absb: 0.4, vca_decay: 0.15, lpg: 1, vactrol: 0, timbre: 0.15, vco2_eg: 0.75, wavemix: 0, waveshape: 0, fmam: 0 };
+/* to West: its Init, as the Move's */
+export const WEST_START = {cutoff: 0, res: 0, dw_body: 0, dw_absb: 0.4, dw_meg: 0.616, w_cfine: 0.5, vca_decay: 0.286, lpg: 1, vactrol: 1, timbre: 0.112, vco2_eg: 0.54, wavemix: 0, waveshape: 0, fmam: 0, vco1_lvl: 0.804, vco2_lvl: 0, noise: 0, drive: 0, sync: 0, seq_pmod: 1, vco1_eg: 0.5, vco_decay: 0.312, vcf_decay: 0.212, vcf_mod: 0, vca_attack: 0, vco1_freq: 0.4898, vco2_freq: 0.5903, range: 0.5556};
 export const isWest = (p) => p.dwest === 1;
 export const KEYS = Object.keys(PARAMS);
 export const isSwitch = (key) => PARAMS[key][1] === "enum";
@@ -106,6 +108,7 @@ export function valueText(key, v, p) {
 export const resetValue = (key) => (PARAMS[key][1] === "bip" ? 0.5 : PARAMS[key][2]);
 /* nothing comes through: a level at 0, an envelope amount in the middle */
 export function isOff(key, v) {
+    if (key === "dw_meg") return Math.abs(v - 0.5) < 0.005;
     if (["fm", "noise", "vco1_lvl", "vco2_lvl", "vcf_mod", "res", "volume", "dw_body", "timbre", "wavemix", "lfo_amt", "drive", "dly_mix", "dly_fdbk", "spr_mix", "swing"].includes(key)) return v <= 0.001;
     return /_eg$/.test(key) && Math.abs(v - 0.5) < 0.005;
 }
@@ -138,7 +141,13 @@ export function snapStep(x, p, dir = 0) {              /* (the steps tuning neit
 /* ---- the patch bay: in the engine's order ---- */
 export const SOURCES = ["Amp out", "Amp env", "Filter env", "Pitch env", "VCO 1", "VCO 2", "Trigger", "Velocity", "Step pitch", "LFO"];
 export const DESTS = ["Trigger", "Amp level", "Velocity", "Amp decay", "Audio in", "Filter decay", "Noise level", "Pitch decay",
-    "Filter mod", "VCO 1 pitch", "FM amount", "VCO 2 pitch", "Tempo", "Run / stop", "Next step", "Drive", "Delay send"];
+    "Filter mod", "VCO 1 pitch", "FM amount", "VCO 2 pitch", "Tempo", "Run / stop", "Next step", "Drive", "Delay send", "Wavefold", "Mod env", "Body", "Gate at rest"];   /* (17-20: the West voice's) */
+/* each voice's sockets, in the order they show: Classic's 0-16; West's as the Move's step buttons, each named after its knob */
+export const CLASSIC_DESTS = Array.from({ length: 17 }, (_, i) => i);
+export const WEST_DESTS = [9, 17, 10, 11, 18, 7, 5, 3, 19, 8, 20, 1, 12, 14, 0, 13, 2];
+export const WEST_DEST_NAMES = { 9: "Pitch", 10: "Mod level", 11: "Mod pitch", 7: "Pitch decay", 5: "Fold + mod decay", 3: "Decay", 8: "Noise into gate" };
+export const WEST_SOURCE_NAMES = { 2: "Fold + mod env", 4: "Main osc", 5: "Mod osc" };
+export const destsOf = (p) => (isWest(p) ? WEST_DESTS : CLASSIC_DESTS);
 export const canPatch = (s, d) => !((s === 6 && d === 0) || (s === 7 && d === 2));   /* (already wired that way inside) */
 /* one cable a source, one a destination */
 export function patch(cables, s, d) {
@@ -231,15 +240,27 @@ const PRESET_LIST = [
     { name: "Drone", p: { volume: 0.89, drive: 0.25, clock: 1, tempo: 1, vco1_freq: 0.3509, vco1_eg: 0.5832, vco2_freq: 0.6021, vco2_eg: 0.5031, vco2_wave: 0, vco2_lvl: 0.2952,
         vco_decay: 0, cutoff: 0.5, vcf_decay: 0.2, vca_decay: 0.38, dly_mix: 0.5455, spr_mix: 0.6089 },
       knobs: [0.5, 0.5, 0.5, 0.5455, 0.4784, 0.5, 0.5, 0.5], vel: [0.6755, 0.2161, 0.5762, 0.6232, 0.5484, 0.5921, 0.5917, 0.5] },
-    /* the West voice: a struck, folded voice through a low-pass gate */
-    { name: "West Pluck", p: { dwest: 1, cutoff: 0, res: 0, lpg: 1, vactrol: 0, timbre: 0.3, vco2_eg: 0.75, vcf_decay: 0.25, vca_decay: 0.3, vco1_freq: 0.5, vco1_eg: 0.5,
-        vco1_lvl: 0.9, volume: 0.8, spr_mix: 0.3 }, pitch: [0, 0, 0.5833, 0, 1, 0, 0.25, 0.4167], vel: [1, 0.6, 0.85, 0.6, 1, 0.55, 0.8, 0.7] },
-    { name: "West Body", p: { dwest: 1, cutoff: 0, res: 0, lpg: 1, vactrol: 1, timbre: 0.2, vco2_eg: 0.7, vcf_decay: 0.2, vca_decay: 0.35, vco1_freq: 0.42, vco1_eg: 0.55,
-        vco_decay: 0.15, vco1_lvl: 0.9, dw_body: 0.7, dw_absb: 0.3, volume: 0.8 }, pitch: [0, 0.5833, 0, 0.25, 1, 0, 0.4167, 0.5833], vel: [1, 0.5, 0.8, 0.6, 0.9, 0.5, 0.7, 0.6] },
-    { name: "West Fold Bass", p: { dwest: 1, cutoff: 0.05, res: 0, lpg: 0, vactrol: 1, timbre: 0.55, vco2_eg: 0.8, vcf_decay: 0.3, vca_decay: 0.4, vco1_freq: 0.33, vco1_eg: 0.5,
-        vco1_lvl: 0.95, fm: 0.15, vco2_freq: 0.43, drive: 0.15, volume: 0.75 }, pitch: [0, 0, 1, 0, 0.25, 0, 0.8333, 0.5833], vel: [1, 0.6, 0.9, 0.5, 0.85, 0.6, 0.8, 0.7] },
-    { name: "West Metal", p: { dwest: 1, cutoff: 0, res: 0, lpg: 1, vactrol: 0, timbre: 0.8, vco2_eg: 0.6, vcf_decay: 0.15, vca_decay: 0.25, vco1_freq: 0.6, vco1_eg: 0.5,
-        vco1_lvl: 0.9, fm: 0.45, vco2_freq: 0.71, seq_pmod: 1, noise: 0.15, vcf_mod: 0.4, volume: 0.75, dly_mix: 0.25, dly_type: 0 }, pitch: [0, 0.25, 0, 0.5, 0, 0.25, 0.75, 0], vel: [1, 0.5, 0.7, 0.6, 0.9, 0.5, 0.8, 0.6] },
+    /* the West voice: a struck, folded sine through a low-pass gate (as the Move's, the same sounds) */
+    { name: "West Init", p: {vco1_freq: 0.4898, vco1_eg: 0.5, vco1_lvl: 0.804, vco2_freq: 0.5903, vco2_eg: 0.54, vco_decay: 0.312, range: 0.5556, cutoff: 0, vcf_decay: 0.212, vca_decay: 0.286, dly_ping: 0, dly_type: 0, dwest: 1, timbre: 0.112, vactrol: 1, dw_meg: 0.616},
+      knobs: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], vel: [0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8] },
+    { name: "West Bongo", p: {vco1_freq: 0.5065, vco1_eg: 0.56, vco1_lvl: 1, vco2_eg: 0.6, vco_decay: 0, fm: 0.324, range: 0.5556, cutoff: 0, vcf_decay: 0.02, vca_decay: 0.1, volume: 0.8, dly_ping: 0, dly_type: 0, dwest: 1, timbre: 0.094, wavemix: 0.012, fmam: 1, vactrol: 1, dw_body: 0.4, dw_absb: 0.55, dw_meg: 0.596},
+      knobs: [0.5, 0.5, 0.4028, 0.5, 0.496, 0.4028, 0.4028, 0.5], vel: [1, 0.45, 0.9, 0.5, 0.8, 0.95, 0.6, 0.5] },
+    { name: "West Log Drum", p: {vco1_freq: 0.393, vco1_eg: 0.618, vco1_lvl: 1, vco2_freq: 0.5295, vco2_eg: 0.552, vco_decay: 0.056, fm: 0.256, range: 0.5556, cutoff: 0, vcf_decay: 0, vcf_mod: 0.104, vca_decay: 0.158, volume: 0.8, dly_ping: 0, dly_type: 0, dwest: 1, timbre: 0.1, fmam: 1, dw_body: 0.49, dw_absb: 0.75, dw_meg: 0.712},
+      knobs: [0.5, 0.5, 0.5972, 0.5, 0.6389, 0.5, 0.5972, 0.6667], vel: [1, 0.4, 0.8, 0.4, 0.9, 0.4, 0.7, 0.8], cables: [[7, 1]] },
+    { name: "West Fold Bass", p: {vco1_freq: 0.3648, vco1_eg: 0.5, vco1_lvl: 1, vco2_eg: 0.65, vco_decay: 0.2, range: 0.5556, cutoff: 0, vcf_decay: 0.4, vca_decay: 0.35, dwest: 1, lpg: 0, vactrol: 1},
+      knobs: [0.5, 0.5, 0.6667, 0.5, 0.5972, 0.5, 0.6389, 0.6667], vel: [1, 0.55, 0.8, 0.55, 0.95, 0.55, 0.75, 0.6] },
+    { name: "West Glass Bell", p: {vco1_freq: 0.7778, vco1_eg: 0.5, vco1_lvl: 0.56, vco2_freq: 0.8834, vco2_eg: 0.552, vco_decay: 0, range: 0.5556, cutoff: 0, vcf_decay: 0.06, vca_decay: 0.074, drive: 0.004, volume: 0.9, div: 0, dly_time: 0.604, dly_fdbk: 0.47, dly_tone: 0.346, dly_space: 0.8, dly_mix: 0.598, dly_sync: 0, dly_type: 0, spr_mix: 0.792, spr_type: 1, dwest: 1, timbre: 0.064, vactrol: 3, dw_body: 0.588, dw_absb: 0.64, dw_meg: 0.682},
+      knobs: [0.628, 0.5, 0.5972, 0.5, 0.6667, 0.5, 0.5556, 0.5], vel: [0.924, 0, 0.7, 0, 0.85, 0, 0.6, 0], cables: [[7, 10], [8, 11]] },
+    { name: "West Temple Bell", p: {vco1_freq: 0.4898, vco1_eg: 0.5, vco1_lvl: 1, vco2_freq: 0.5392, vco2_eg: 0.572, vco_decay: 0.164, fm: 1, range: 0.5556, cutoff: 0.027, vcf_decay: 0.444, vca_decay: 0.168, volume: 0.9, div: 0, dly_time: 0.75, dly_fdbk: 0.45, dly_tone: 0.35, dly_space: 0.9, dly_mix: 0.25, dly_ping: 0, dly_type: 0, spr_mix: 0.6, dwest: 1, timbre: 0.088, wavemix: 0.004, fmam: 1, vactrol: 3, dw_body: 0.3, dw_absb: 0, dw_meg: 1},
+      knobs: [0.5, 0.5, 0.5, 0.5, 0.4306, 0.5, 0.5, 0.5], vel: [1, 0, 0, 0, 0.75, 0, 0, 0] },
+    { name: "West Body Kick", p: {vco1_freq: 0.3452, vco1_eg: 0.72, vco1_lvl: 1, vco_decay: 0.15, noise: 0.02, range: 0.5556, cutoff: 0, vcf_decay: 0.3, vcf_mod: 0.124, vca_decay: 0.35, dly_ping: 0, dly_type: 0, dwest: 1, timbre: 0, vactrol: 1, dw_body: 0.756, dw_absb: 0},
+      knobs: [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5], vel: [1, 0, 0, 0, 1, 0, 0, 0.5] },
+    { name: "West Ring Tom", p: {vco1_freq: 0.4648, vco1_eg: 0.58, vco1_lvl: 1, vco2_eg: 0.55, vco_decay: 0.2, range: 0.5556, cutoff: 0, vcf_decay: 0.3, vca_decay: 0.15, dwest: 1, timbre: 0.05, vactrol: 1, dw_body: 0.6, dw_absb: 0.6},
+      knobs: [0.5, 0.5, 0.5, 0.5, 0.5694, 0.5, 0.5417, 0.5], vel: [1, 0, 0, 0.7, 0.9, 0, 0.8, 0.5] },
+    { name: "West Fold Wobble", p: {vco1_freq: 0.3648, vco1_eg: 0.5, vco1_lvl: 1, vco2_eg: 0.55, vco_decay: 0.2, range: 0.5556, cutoff: 0, vcf_decay: 0.4, vca_decay: 0.45, lfo_rate: 0.2, lfo_sync: 1, lfo_amt: 0.7, dwest: 1, timbre: 0.2, lpg: 0, vactrol: 1},
+      knobs: [0.5, 0.5, 0.5, 0.6667, 0.5, 0.5, 0.6389, 0.5972], vel: [1, 0.6, 0.8, 0.6, 1, 0.6, 0.8, 0.7], cables: [[9, 17]] },
+    { name: "West String Pluck", p: {vco1_freq: 0.5065, vco1_eg: 0.504, vco1_lvl: 1, vco2_eg: 0.592, vco_decay: 0.2, range: 0.5556, cutoff: 0, vcf_decay: 0.04, vca_decay: 0.03, volume: 0.8, dwest: 1, timbre: 0.406, dw_body: 0.686, dw_absb: 0.306},
+      knobs: [0.5, 0.5972, 0.6667, 0.5972, 0.5417, 0.6389, 0.7083, 0.6389], vel: [1, 0.6, 0.8, 0.6, 0.9, 0.6, 0.8, 0.624] },
 ];
 export const PRESETS = PRESET_LIST.map((x) => x.name);
 export const OPENING = PRESETS.indexOf("Kick");      /* the sound the page opens with */
@@ -271,7 +292,7 @@ export function stateText(snd) {
 
 /* ---- share links: every value in two bytes, then the tempo, as URL-safe base64. KEYS' order is part of the
  * format: new controls need a new version ---- */
-const VERSION = 2, V1_KEYS = KEYS.slice(0, KEYS.indexOf("dwest"));   /* (version 1: before the West voice) */
+const VERSION = 3, V1_KEYS = KEYS.slice(0, KEYS.indexOf("dwest")), V2_KEYS = KEYS.slice(0, KEYS.indexOf("dw_meg"));   /* (version 1: before the West voice; 2: before its mod env) */
 const count = (keys) => 2 + keys.length + 24 + SOURCES.length;
 export function encode(snd, bpm) {
     const n = [VERSION, Math.round(bpm * 10), ...KEYS.map((k) => Math.round(isSwitch(k) ? snd.p[k] : snd.p[k] * 10000)),
@@ -284,7 +305,7 @@ export function decode(text) {
     let s; try { s = atob(text.replace(/-/g, "+").replace(/_/g, "/")); } catch { return null; }
     let at = 0; const next = () => { const x = s.charCodeAt(at) * 256 + s.charCodeAt(at + 1); at += 2; return x; };
     const knob = () => clamp(next() / 10000), row = (f) => Array.from({ length: 8 }, f);
-    const version = next(), keys = version === 1 ? V1_KEYS : version === VERSION ? KEYS : null;
+    const version = next(), keys = version === 1 ? V1_KEYS : version === 2 ? V2_KEYS : version === VERSION ? KEYS : null;
     if (!keys || s.length !== 2 * count(keys)) return null;
     const bpm = clamp(next() / 10, 40, 300), p = {};
     for (const k of KEYS) p[k] = PARAMS[k][2];

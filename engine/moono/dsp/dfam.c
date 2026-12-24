@@ -147,7 +147,7 @@ void dfam_defaults(float *p) {
         [DF_VCF_MODE] = 0.0f, [DF_VCA_ATTACK] = 0.0f, [DF_VCA_DECAY] = 0.4f, [DF_VOLUME] = 0.95f,
         [DF_TEMPO] = 0.5f, [DF_CLOCK] = 0.0f, [DF_DIV] = 2.0f, [DF_LOOP] = 1.0f, [DF_RANGE] = 5.0f / 9.0f, [DF_SWING] = 0.0f, [DF_DRIVE] = 0.0f,
         [DF_LFO_WAVE] = 0.0f, [DF_LFO_RATE] = 0.5f, [DF_LFO_SYNC] = 0.0f, [DF_LFO_AMT] = 0.5f,
-        [DF_WEST] = 0.0f, [DF_TIMBRE] = 0.0f, [DF_SYMMETRY] = 0.5f, [DF_FMAM] = 0.0f, [DF_LPG] = 1.0f, [DF_VACTROL] = 1.0f,
+        [DF_WEST] = 0.0f, [DF_TIMBRE] = 0.0f, [DF_SYMMETRY] = 0.5f, [DF_FMAM] = 0.0f, [DF_LPG] = 1.0f, [DF_VACTROL] = 1.0f, [DF_DW_MEG] = 0.5f,
         [DF_WAVESHAPE] = 2.0f, [DF_WAVEMIX] = 0.0f, [DF_MODWAVE] = 0.0f,
         [DF_W_ATTACK] = 1.0f, [DF_W_SUSTAIN] = 1.0f, [DF_W_DECAY] = 1.0f, [DF_W_ENVMODE] = 1.0f,
         [DF_W_G2LVL] = 0.0f, [DF_W_G2CV] = 0.5f, [DF_W_G2MODE] = 1.0f, [DF_W_G2SRC] = 0.0f, [DF_W_G2VAC] = 1.0f, [DF_W_MRANGE] = 0.0f,
@@ -388,6 +388,9 @@ static inline float west_gate(float c) {
  * knob's first 11 % doing nothing: the triangle's fundamental bends 0.28 f ((m - 0.11) / 0.89)^0.75; its peak is pi^2 / 8
  * of its fundamental, so 0.345 f at full */
 #define W_FM_RATIO 0.345f
+#ifndef DW_FM_I
+#define DW_FM_I 4.0f                       /* Dromo WEST: FM's index at full, on the mod osc's Hz */
+#endif
 
 #define W_CV_K 0.92f
 
@@ -457,9 +460,13 @@ static inline float west_osc(float ph, float hz, float t, float w, int shape, fl
 #ifndef DW_TRIM
 #define DW_TRIM 0.17f   /* (Dromo WEST's level, fit 2026-12-23: Init in WEST peaks -5 dBFS, as CLASSIC's) */
 #endif
+/* VAC 3, LONG: Slow's times VAC_LONG times over, a ring of seconds */
+#ifndef VAC_LONG
+#define VAC_LONG 4.0f
+#endif
 static inline float vac_scale(float v, float fast, float slow) {
-    const int i = (int)clampf(v + 0.5f, 0.0f, 2.0f);
-    return i == 0 ? fast : i == 2 ? slow : 1.0f;
+    const int i = (int)clampf(v + 0.5f, 0.0f, 3.0f);
+    return i == 0 ? fast : i == 2 ? slow : i == 3 ? VAC_LONG * slow : 1.0f;
 }
 #ifndef VAC_RISE
 #define VAC_RISE 0.00115f
@@ -1188,19 +1195,25 @@ void dfam_process(dfam_t *d, float bpm, double beat, int playing, float *out, in
                 const float f2w = clampf(exp2f(p2), 1.0f, fmax), d1 = f1 / sr2, d2 = f2w / sr2;
                 d->ph2 += d2; if (d->ph2 >= 1.0f) d->ph2 -= 1.0f;
                 const float mc = west_modc(d->ph2, f2w, w_mw);
-                const float fhz = am ? 0.0f : west_fm_hz(fmd, f1) * mc;
+
+                /* mEG: the fold's EG (wDEC's, wEG's) into the FM amount too, by its own amount, bipolar */
+                const float megk = src[DFI_MEG] >= 0 ? clampf(p[DF_DW_MEG] + 0.2f * in[DFI_MEG], 0.0f, 1.0f) : p[DF_DW_MEG];   /* (its cable: 5 V the whole knob) */
+                const float fmw = clampf(fmd + bip(megk) * d->eg_v[1] * d->e_vcf, 0.0f, 1.0f);
+                const float fhz = am ? 0.0f : fmaxf(west_fm_hz(fmw, f1), west_fm_hz(fmw, DW_FM_I / W_FM_RATIO * f2w)) * mc;
                 d->ph1 += d1 + fhz / sr2;
                 while (d->ph1 >= 1.0f) d->ph1 -= 1.0f;
                 while (d->ph1 < 0.0f) d->ph1 += 1.0f;
                 const float tcv = src[DFI_TIMBRE] >= 0 ? 0.2f * in[DFI_TIMBRE] : 0.0f;
                 const float wfld = p[DF_TIMBRE] + tcv + bip(p[DF_VCO2_EG]) * d->eg_v[1] * d->e_vcf;   /* (wFLD with wEG: both folds) */
-                float o1 = west_osc(d->ph1, fabsf(f1 + fhz), wfld, w_mix, w_shape, w_top);
+
+                float o1 = west_osc(d->ph1, fabsf(f1 + fhz), wfld, 0.0f, w_shape, w_top);
                 {   /* wFLD's top half: the 0-Coast's Multiply, a second fold, triangle, coming in
                      * from 50 %, full at 100 %; wEG sweeps it with the rest (a hard hit flashes into it, settles back) */
                     const float mlt = clampf(2.0f * (wfld - 0.5f), 0.0f, 1.5f);
                     if (mlt > 0.0f) { const float t = o1 * (1.0f + 4.0f * mlt), u = (t + 1.0f) * 0.25f; o1 = (1.0f + DW_MULT_G * mlt) * (1.0f - 4.0f * fabsf(u - floorf(u) - 0.5f)); }   /* (as loud: its highs the gate takes) */
                 }
-                if (am) o1 *= 1.0f - 0.62f * fmd + 1.287f * fmd * sqrtf(fmd) * mc;
+
+                if (am) o1 *= 1.0f - 0.62f * fmw + 1.287f * fmw * sqrtf(fmw) * mc;
                 d->out1 = o1; d->out2 = mc;
                 const float nz = white(d);
                 d->nz[0] += nz_lo * (nz - d->nz[0]); d->nz[1] += nz_mid * (nz - d->nz[1]);
@@ -1208,7 +1221,7 @@ void dfam_process(dfam_t *d, float bpm, double beat, int playing, float *out, in
                 d->nz[3] += nz_top2 * (d->nz[2] - d->nz[3]);
                 const float mix = l1 * o1 + lnz * (fbk ? FB_GAIN * d->fb_y : ext ? 0.2f * in[DFI_EXT] : NZ_G * d->nz[3]);
                 const float strike = d->e_vca * d->eg_v[2];
-                const float gc = W_G1_K * (p[DF_CUTOFF] + W_ENV_K * strike);
+                const float gc = W_G1_K * (p[DF_CUTOFF] + (src[DFI_LPG] >= 0 ? 0.2f * in[DFI_LPG] : 0.0f) + W_ENV_K * strike);   /* (LPG's cable: the gate at rest moved) */
                 /* nMDf: after the vactrol, on the gate's poles in
                  * octaves as CLASSIC's on the ladder (noise, or VCF MOD's cable); VCA (no poles): on its level */
                 const float nmod = vmod ? modc * 0.2f * in[DFI_VCF_MOD] : modf * nz;
@@ -1227,19 +1240,21 @@ void dfam_process(dfam_t *d, float bpm, double beat, int playing, float *out, in
                 if (lpg == 1) y *= powf(v, LPG_POW);
                 else if (lpg == 2) y *= lit;                      /* (VCA: the strike itself, no vactrol) */
                 y *= clampf(1.0f + DW_NMOD_LVL * nmod, 0.0f, 2.0f);   /* (nMDf: the gate's level flutters too, every mode: heard on a near-sine, where the poles alone weren't) */
-                if (body > 0.0f) {   /* BODY (Strega's Time / Absorb): the hit into a delay a cycle of the note long, fed back through ABSB's low pass: it rings as a body */
+                /* BODY's cable: 5 V the whole knob, its ring time with it */
+                const float bdy = src[DFI_BODY] >= 0 ? clampf(body + 0.2f * in[DFI_BODY], 0.0f, 1.0f) : body, bt60 = src[DFI_BODY] >= 0 ? 0.04f * exp2f(5.6439f * bdy) : body_t60;
+                if (bdy > 0.0f) {   /* BODY (Strega's Time / Absorb): the hit into a delay a cycle of the note long, fed back through ABSB's low pass: it rings as a body */
                     float rp = (float)d->body_w - clampf(sr2 / fmaxf(f1, 1.0f), 2.0f, 4090.0f);
                     if (rp < 0.0f) rp += 4096.0f;
                     const int i0 = (int)rp, i1 = (i0 + 1) & 4095;
                     const float z = d->body[i0] + (rp - (float)i0) * (d->body[i1] - d->body[i0]);
                     d->body_lp += absb_a * (z - d->body_lp);
-                    const float fb = fminf(DW_BODY_FB, exp2f(-9.966f / (fmaxf(f1, 1.0f) * body_t60)));
+                    const float fb = fminf(DW_BODY_FB, exp2f(-9.966f / (fmaxf(f1, 1.0f) * bt60)));
                     d->body[d->body_w] = y + fb * d->body_lp;
                     d->body_w = (d->body_w + 1) & 4095;
                     /* its level: the note's own cycles build in it, tamed by how long it rings there (the loop's feedback with ABSB's loss at the note) */
                     const float wn = 2.0f * (float)M_PI * fmaxf(f1, 1.0f) / sr2, ka = 1.0f - absb_a;
                     const float fe = fb * absb_a / sqrtf(fmaxf(1e-9f, 1.0f - 2.0f * ka * cosf(wn) + ka * ka));
-                    y = y * (1.0f - 0.25f * body) + DW_BODY_G * sqrtf(body * (1.0f - fminf(0.999f, fe * fe))) * d->body_lp;
+                    y = y * (1.0f - 0.25f * bdy) + DW_BODY_G * sqrtf(bdy * (1.0f - fminf(0.999f, fe * fe))) * d->body_lp;
                 }
                 y *= DW_TRIM;                                     /* (as loud as CLASSIC at the same Volume) */
                 if (d->quiet) d->amp_s -= d->amp_s * a_kill;

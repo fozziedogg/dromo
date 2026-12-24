@@ -644,7 +644,7 @@ static const char *const DF_KEYS[DF_COUNT] = { "vco_decay", "vco1_eg", "vco1_fre
     "west", "timbre", "symmetry", "fmam", "lpg", "vactrol", "waveshape", "wavemix", "modwave", "w_attack", "w_sustain", "w_decay", "w_envmode",
     "w_g2lvl", "w_g2cv", "w_g2mode", "w_g2src", "w_g2vac", "w_mrange",
     "w_pper", "w_ptrig", "w_pmode", "w_pcv", "w_g1src", "w_g2cvsrc", "w_etrig", "w_q1", "w_q2", "w_glide", "w_vg1", "w_vg2", "w_mfine", "w_cfine", "w_mpcv", "w_mmcv", "w_cpcv", "w_ctcv",
-    "w_s1mp", "w_s1mm", "w_s1cp", "w_s1ct", "w_s1pp", "w_s2mp", "w_s2mm", "w_s2cp", "w_s2ct", "w_s2g1", "w_s2g2", "w_s2pp", "w_a2mp", "w_a2mm", "w_a2cp", "w_a2ct", "w_a2g1", "w_a2g2", "w_a2pp", "w_mkbd", "w_ckbd", "w_st1", "w_st2", "w_st3", "w_st4", "w_st5", "w_sp1", "w_sp2", "w_sp3", "w_sp4", "w_sp5", "w_sadv", "w_slen", "w_root", "w_sqnt", "w_scale", "w_srst", "dw_body", "dw_absb", "dwest" };
+    "w_s1mp", "w_s1mm", "w_s1cp", "w_s1ct", "w_s1pp", "w_s2mp", "w_s2mm", "w_s2cp", "w_s2ct", "w_s2g1", "w_s2g2", "w_s2pp", "w_a2mp", "w_a2mm", "w_a2cp", "w_a2ct", "w_a2g1", "w_a2g2", "w_a2pp", "w_mkbd", "w_ckbd", "w_st1", "w_st2", "w_st3", "w_st4", "w_st5", "w_sp1", "w_sp2", "w_sp3", "w_sp4", "w_sp5", "w_sadv", "w_slen", "w_root", "w_sqnt", "w_scale", "w_srst", "dw_body", "dw_absb", "dwest", "dw_meg" };
 static void df_reset(inst_t *s) {
     dfam_t *d = &s->df;
     dfam_defaults(d->p);
