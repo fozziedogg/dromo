@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dromo: a drum synth in your browser</title>
+<meta name="description" content="Dromo is a semi-modular percussion synth with eight steps and a patch bay, from the seque sequencer for Ableton Move. Play it here.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231a1c1d'/><circle cx='16' cy='16' r='8' fill='%23ff8a2b'/></svg>">
+<style>html { background: #141a1b; } body:not(.ready) { visibility: hidden; }</style>
+</head>
+<body>
+<header>
+  <h1>Dromo</h1>
+  <button id="play" class="play" aria-pressed="false">Play</button>
+  <button id="sync" aria-pressed="false">Sync to DAW</button>
+  <div class="field"><label for="bpm">Tempo</label><div id="dial"><svg viewBox="0 0 56 56" aria-hidden="true"><path class="t" fill="none" stroke-width="6" stroke-linecap="round"/><path class="v" fill="none" stroke-width="6" stroke-linecap="round"/><circle cx="28" cy="28" r="17" fill="url(#rim)"/><circle cx="28" cy="28" r="15" fill="url(#cap)"/><path class="p" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg></div><input id="bpm" type="text" value="120" inputmode="decimal" autocomplete="off"></div>
+  <label class="field">Sound <select id="preset"></select></label>
+  <div class="field" id="voicefield"><span class="lab">Voice</span><button id="mode" aria-haspopup="true" aria-expanded="false">Mode</button><div id="voice" role="group" aria-label="Voice"><button data-v="0">Classic</button><button data-v="1">West</button></div></div>
+  <label class="field" id="outfield" hidden>Output <select id="out"><option value="">Default</option><option value="?">Choose another…</option></select></label>
+  <button id="share">Copy link</button>
+  <p id="status" role="status"></p>
+  <button id="openmenu">Menu</button>
+</header>
+<nav id="tabs" aria-label="Pages">
+  <button>Steps</button><button>Osc</button><button>Filter</button><button>FX</button><button>Patch</button>
+  <div id="now"><span id="nowname"></span><b id="nowval"></b></div>
+</nav>
+<svg class="defs" aria-hidden="true"><defs>
+  <radialGradient id="cap" cx=".38" cy=".28" r=".85"><stop offset="0" stop-color="#5c6467"/><stop offset=".45" stop-color="#2c3133"/><stop offset="1" stop-color="#0d0f10"/></radialGradient>
+  <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7b8487"/><stop offset=".4" stop-color="#24282a"/><stop offset="1" stop-color="#050606"/></linearGradient>
+  <radialGradient id="shade"><stop offset=".55" stop-color="#000" stop-opacity=".75"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+</defs></svg>
+<div class="stage"><div id="glow"></div>
+<main class="slab">
+  <div id="pages"><div class="page p-steps"></div><div class="page p-osc"></div><div class="page p-filter"></div><div class="page p-fx"></div><div class="page p-patch"></div></div>
+  <div class="desk">
+  <div id="face"></div>
+  <canvas id="scope" aria-hidden="true"></canvas>
+  <section class="steps" id="seq" aria-label="Sequencer">
+    <h2>Sequencer <small>Eight steps, played left to right</small></h2>
+    <div id="steps"><div id="playhead" hidden></div></div>
+  </section>
+  <div id="panel"></div>
+  </div>
+  <section id="bay" aria-label="Patch bay">
+    <h2>Patch bay</h2>
+    <p class="hint" id="bayhint">Drag a cable from left to right, or click one end and then the other. Click a plugged destination to pull it.</p>
+    <div class="columns">
+      <h3>From</h3><h3>To</h3>
+      <div id="sources" class="jacks"></div>
+      <div id="dests" class="jacks"></div>
+    </div>
+    <svg id="cables" aria-hidden="true"></svg>
+  </section>
+</main></div>
+<footer>
+  <p><span class="phone">On a phone, drag up or down on a control to move it, and double-tap to put it back. To change page, swipe sideways beside the controls or tap a tab. </span><span class="touch">On a touchscreen, drag a knob or a bar to move it, and swipe anywhere beside them to scroll. </span>Drag a knob or a bar up or down. Hold Shift and the pitches move from note to note, while everything else moves finely. Mute takes a step out, so the loop gets shorter; for a silent step, pull its velocity to the bottom. Double-click puts it back to zero or its starting value. Space plays and stops; keys 1 to 8 strike the steps.</p>
+  <p>If you know Moog's DFAM, the two rows of knobs at the top are in its order, so its patches are easy to copy across. Step range at 10 octaves matches it too. Drive, the LFO, the delay and the spring are Dromo's own.</p>
+  <section id="daw">
+    <h2>Sync to Ableton Live or another DAW</h2>
+    <p>Dromo can start, stop and keep time with your DAW. Set this up once, in Chrome, Edge or Firefox (Safari can't receive MIDI):</p>
+    <ol>
+      <li><b>Turn on a virtual MIDI cable.</b>
+        <ul>
+          <li><b>Mac:</b> open Audio MIDI Setup and choose Window &gt; Show MIDI Studio. Double-click IAC Driver and tick "Device is online".</li>
+          <li><b>Windows:</b> install <a href="https://www.tobias-erichsen.de/software/loopmidi.html">loopMIDI</a>, open it and press + to add a port. Leave it running while you play.</li>
+        </ul></li>
+      <li><b>Have your DAW send its clock there.</b> In Live, open Settings (Cmd + , on a Mac, Ctrl + , on Windows) and go to Link, Tempo &amp; MIDI. Under Output Ports, turn on Sync for the IAC Driver or loopMIDI port. If the port isn't listed, restart Live. In other DAWs, look for "send MIDI clock".</li>
+      <li><b>Press Sync to DAW</b> at the top of this page, allow MIDI if the browser asks, then press play in your DAW.</li>
+    </ol>
+    <p>If Dromo plays slightly early or late, adjust the MIDI Clock Sync Delay for that port in Live's settings.</p>
+    <p><b>Ableton Link:</b> a web page can't join Link itself, but Live can. Turn on Link in Live, and Dromo follows the Link tempo through Live's clock.</p>
+  </section>
+  <section id="route">
+    <h2>Send Dromo's sound into Live or another DAW</h2>
+    <p>Dromo plays straight from the browser. To record it or add effects in your DAW, send it through a virtual audio cable, in Chrome or Edge:</p>
+    <ol>
+      <li><b>Install a virtual audio cable</b>, if you don't have one.
+        <ul>
+          <li><b>Mac:</b> <a href="https://existential.audio/blackhole/">BlackHole 2ch</a>. If you have Pro Tools, its Pro Tools Audio Bridge works too.</li>
+          <li><b>Windows:</b> <a href="https://vb-audio.com/Cable/">VB-CABLE</a>. Restart the PC after installing it.</li>
+        </ul></li>
+      <li><b>Choose it as Dromo's output.</b> At the top of this page, open Output and pick "Choose another…". The browser asks for the microphone, because that's the only way it lets a page list your outputs. Dromo switches it off at once and records nothing. Then pick the cable from the list: BlackHole 2ch on a Mac, or <b>CABLE Input</b> on Windows.</li>
+      <li><b>Choose it as your DAW's input.</b> In Live, open Settings &gt; Audio:
+        <ul>
+          <li><b>Mac:</b> set Audio Input Device to BlackHole 2ch.</li>
+          <li><b>Windows:</b> set Driver Type to MME/DirectX, then Audio Input Device to <b>CABLE Output</b>, the other end of the same cable. (With ASIO, Live takes its input and output from one device, so the cable can't be the input alone.)</li>
+        </ul>
+        Then add an audio track with Audio From set to Ext. In, and set Monitor to In.</li>
+    </ol>
+    <p>You now hear Dromo only through your DAW. If it arrives late when synced, use a negative MIDI Clock Sync Delay to bring it forward.</p>
+  </section>
+  <p>Dromo is one of two synths inside <a href="https://github.com/fozziedogg/schwung-seque">seque</a>, a sequencer for Ableton Move. This page runs the same synth engine. It is inspired by analog percussion synths such as Moog's DFAM, and isn't affiliated with or endorsed by Moog Music or Ableton.</p>
+  <p>Visits are counted anonymously, without cookies.</p>
+</footer>
+<dialog id="menu" aria-label="Menu"><button id="closemenu">Close</button><div id="menubody"></div></dialog>
+<script type="module">
+  const current = (f) => fetch(f, { cache: "no-cache" });
+  const files = ["app.mjs", "worklet.js", "dromo.wasm"];
+  const [css, newest] = await Promise.all([
+    current("style.css").then((r) => (r.ok ? r.text() : "")).catch(() => ""),
+    current(location.pathname).then((r) => r.headers.get("Last-Modified")).catch(() => null),
+    ...files.map((f) => current(f).then((r) => r.arrayBuffer()).catch(() => {})),
+  ]);
+  let again = false;
+  try { again = Date.parse(newest) - Date.parse(document.lastModified) > 1500 && sessionStorage.getItem("dromo-page") !== newest; if (again) sessionStorage.setItem("dromo-page", newest); } catch { again = false; }
+  if (again) location.reload();
+  else {
+    const style = document.createElement(css ? "style" : "link"); if (css) style.textContent = css; else { style.rel = "stylesheet"; style.href = "style.css"; }
+    document.head.append(style); document.body.classList.add("ready"); import("./app.mjs");
+  }
+</script>
+</body>
+</html>
